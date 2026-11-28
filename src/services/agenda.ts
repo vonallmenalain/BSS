@@ -32,6 +32,7 @@ import {
   type StandingRound,
 } from '@/lib/standing'
 import { itemWaits } from '@/lib/defer'
+import type { PoolMove } from '@/lib/meetingUpkeep'
 import { stripUndefined, uid } from '@/lib/utils'
 import { commit, type SaveOutcome } from '@/lib/sync'
 import { deleteMonthlyDuty } from '@/services/monthlyDuties'
@@ -586,6 +587,39 @@ export async function carryOverOpenItems(
   if (taken === 0) return 0
   await commit(batch.commit())
   return taken
+}
+
+/**
+ * Legt Einträge aus dem Sammelkorb in ihre Sitzung – von selbst, ohne dass
+ * jemand «Pendenzen übernehmen» wählt.
+ *
+ * Welcher Eintrag wohin gehört, rechnet `planPoolMoves` in
+ * `lib/meetingUpkeep`; angestossen wird es von `hooks/useMeetingUpkeep`,
+ * sobald eine Sitzung geplant ist. Geschrieben wird dasselbe wie beim
+ * Übernehmen von Hand (`carryOverOpenItems`): Die Art bleibt, wie sie war,
+ * und die erste Sitzung wird festgehalten, falls es noch keine gab.
+ */
+export async function movePoolItems(moves: PoolMove[], actor: Actor): Promise<number> {
+  if (moves.length === 0) return 0
+
+  const batches = []
+  for (let start = 0; start < moves.length; start += BATCH_LIMIT) {
+    const batch = writeBatch(db)
+    moves.slice(start, start + BATCH_LIMIT).forEach(({ item, meetingId, order }) => {
+      batch.update(doc(db, COLLECTIONS.agendaItems, item.id), {
+        meetingId,
+        kind: toItemKind(item),
+        firstMeetingId: item.firstMeetingId ?? meetingId,
+        order,
+        history: arrayUnion(historyEntry('Von selbst in die nächste Sitzung übernommen', actor)),
+        ...touch(),
+      })
+    })
+    batches.push(batch)
+  }
+
+  await commit(Promise.all(batches.map((batch) => batch.commit())))
+  return moves.length
 }
 
 /**

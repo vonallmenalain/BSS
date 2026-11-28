@@ -20,6 +20,7 @@ import { saveSettings } from '@/services/settings'
 import { formatDateLong, formatDateShort, toDate, toDateInput } from '@/lib/dates'
 import { callingChangesToText } from '@/lib/callingChanges'
 import { layoutToText } from '@/lib/layout'
+import { isPoolItem } from '@/lib/meetingUpkeep'
 import { cn, matchesSearch } from '@/lib/utils'
 import {
   DEFAULT_PENDENZEN_DONE_SORT,
@@ -430,7 +431,8 @@ export function Pendenzen() {
    *
    * Zwei Aufgaben: Ziel für «auf nächste Sitzung verschieben» – und für alles,
    * was hier neu erfasst wird. Ist keine geplant, landet der Eintrag im
-   * Sammelkorb und wird beim Planen der nächsten Sitzung übernommen.
+   * Sammelkorb und wandert von selbst in die nächste Sitzung, sobald eine
+   * geplant ist (siehe `hooks/useMeetingUpkeep`).
    */
   const nextMeeting = useMemo(() => {
     const next = meetings
@@ -465,8 +467,16 @@ export function Pendenzen() {
    *
    * Im Archiv gilt das nicht: Dort steht, was abgeschlossen wurde – gleich, ob
    * es je liegengeblieben ist.
+   *
+   * Und auch nicht für ein Traktandum im Sammelkorb: Es wurde erfasst, als
+   * keine Sitzung geplant war, und hat damit keine Sitzung, in der es
+   * stünde. Hier ist der einzige Ort, an dem es zu sehen ist, bis es mit der
+   * nächsten Sitzung von selbst dorthin wandert (siehe `lib/meetingUpkeep`).
    */
-  const pendenzen = useMemo(() => items.filter((item) => toItemKind(item) === 'pendenz'), [items])
+  const pendenzen = useMemo(
+    () => items.filter((item) => toItemKind(item) === 'pendenz' || isPoolItem(item)),
+    [items],
+  )
 
   /*
    * «Meine» ist mehr als «mir zugewiesen».
@@ -1073,8 +1083,8 @@ export function Pendenzen() {
       )}
 
       {/* Erfasst wird für die nächste Sitzung. Ist keine geplant, landet der
-          Eintrag im Sammelkorb und wird beim Planen mit einem Griff
-          übernommen. */}
+          Eintrag im Sammelkorb und wandert von selbst in die nächste, sobald
+          eine geplant ist. */}
       <AgendaItemForm
         open={formOpen}
         onClose={() => setFormOpen(false)}

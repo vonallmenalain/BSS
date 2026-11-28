@@ -114,8 +114,12 @@ export async function startMeeting(id: string): Promise<SaveOutcome> {
  *
  * Eine offene Pendenz gehört immer in eine Sitzung – sonst wartet sie auf
  * einen Termin, den niemand kennt. Steht noch keine nächste Sitzung fest,
- * bleibt sie im Sammelkorb und erscheint so lange unter «Pendenzen»; die
- * Planung der nächsten Sitzung holt sie von dort zurück.
+ * bleibt sie im Sammelkorb und erscheint so lange unter «Pendenzen»; sobald
+ * die nächste Sitzung geplant ist, wandert sie von selbst hinein.
+ *
+ * Vergisst jemand das Abschliessen, geschieht es 24 Stunden nach Beginn der
+ * Sitzung von selbst – mit genau dieser Funktion (siehe
+ * `hooks/useMeetingUpkeep` und `lib/meetingUpkeep`).
  */
 export async function closeMeeting(id: string): Promise<number> {
   const openItems = await getDocs(
