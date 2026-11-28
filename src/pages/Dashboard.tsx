@@ -55,10 +55,7 @@ import {
   startOfDay,
   upcomingWeekdays,
 } from '@/lib/dates'
-import { isDutyItem } from '@/lib/monthlyDuties'
 import { canManageUser, roleManagementOf } from '@/lib/access'
-import { itemWaits } from '@/lib/defer'
-import { dayKey } from '@/lib/standing'
 import { cn } from '@/lib/utils'
 import { sortForMeeting, sortForPendenzen } from '@/services/agenda'
 import { dismissNewAccounts } from '@/services/users'
@@ -170,17 +167,6 @@ export function Dashboard() {
       ),
     [openItems, nextMeeting?.id, manualPendenzen],
   )
-
-  /* Ohne die Monatspendenzen: Die warten auf keine Sitzung, sondern
-     gehören dem Monat (siehe `lib/monthlyDuties`). Und ohne die ständigen
-     Pendenzen, die noch auf ihre nächste Runde warten, und die Punkte, die
-     auf einen späteren Tag verschoben wurden – sie liegen ebenfalls ohne
-     Sitzung da, sind am Tag der nächsten Sitzung aber noch nicht dran
-     (dieselbe Frage wie «Alle übernehmen» in der Sitzung). */
-  const poolDay = dayKey(nextMeetingRef?.date ?? new Date())
-  const unassignedCount = pendenzen.filter(
-    (item) => !item.meetingId && !isDutyItem(item) && !itemWaits(item, poolDay),
-  ).length
 
   /* Ansprachen: die nächsten Sonntage und ihre Lücken ---------------- */
   const talkGaps = useMemo(() => {
@@ -333,14 +319,9 @@ export function Dashboard() {
                 </>
               )}
             </Link>
-            {unassignedCount > 0 && (
-              <Link
-                to={`/sitzungen/${nextMeeting.id}`}
-                className="btn border border-white/30 text-white hover:bg-white/10"
-              >
-                {unassignedCount} Pendenz{unassignedCount === 1 ? '' : 'en'} übernehmen
-              </Link>
-            )}
+            {/* Kein Knopf «Pendenzen übernehmen» mehr: Was im Sammelkorb
+                wartet, wandert von selbst in die nächste Sitzung (siehe
+                `hooks/useMeetingUpkeep`). */}
           </div>
         </div>
 

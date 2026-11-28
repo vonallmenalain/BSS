@@ -35,6 +35,7 @@ import { useImpulseAppearance, useOnlineStatus, useTheme } from '@/hooks/useLoca
 import { usePendingWrites } from '@/hooks/useSync'
 import { PUTZPLAN_PREVIEW, usePutzplanPreview } from '@/hooks/usePutzplanPreview'
 import { useEnsureMonthlyDuties } from '@/hooks/useMonthlyDuties'
+import { useMeetingUpkeep } from '@/hooks/useMeetingUpkeep'
 import { useNow } from '@/hooks/useNow'
 import { useImpulseItems, useImpulseProgress } from '@/hooks/useFirestore'
 import {
@@ -246,6 +247,14 @@ export function Layout() {
    * ohne Verbindung geschieht nichts (siehe `hooks/useMonthlyDuties`).
    */
   useEnsureMonthlyDuties()
+
+  /*
+   * Liegengebliebene Sitzungen abschliessen und wartende Pendenzen in die
+   * nächste Sitzung legen – aus demselben Grund hier: Es soll geschehen,
+   * sobald jemand die App öffnet, gleich auf welcher Seite (siehe
+   * `hooks/useMeetingUpkeep`).
+   */
+  useMeetingUpkeep()
 
   // Beim Seitenwechsel das mobile Menü schliessen.
   useEffect(() => setMenuOpen(false), [location.pathname])

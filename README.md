@@ -441,6 +441,15 @@ eine abgeschlossene nie: Mit «Abschliessen» wechselt sie im selben Augenblick
 unter «Vergangen». Eine geplante bleibt bis zum Ende ihres Tages stehen – hat
 sie niemand abgeschlossen, rückt sie am nächsten Tag von selbst nach.
 
+**Spätestens 24 Stunden nach ihrem Beginn schliesst sich eine Sitzung selbst
+ab** – gestartet oder nicht, genau so, als hätte jemand «Abschliessen»
+gedrückt: Was offen ist, rutscht als Pendenz in die nächste geplante Sitzung.
+Das erledigt die App im Hintergrund, sobald jemand mit Vollzugriff sie öffnet
+(siehe [`src/hooks/useMeetingUpkeep.ts`](src/hooks/useMeetingUpkeep.ts) und
+[`src/lib/meetingUpkeep.ts`](src/lib/meetingUpkeep.ts)). Bleiben mehrere
+Sitzungen liegen, kommt die älteste zuerst dran; ihr Offenes wandert so durch
+bis in die nächste, die noch bevorsteht.
+
 **Die Liste zeigt auf Wunsch den Inhalt mit** – «Ansicht» oben rechts stellt
 je Gruppe ein, ob die Titel genügen oder der ganze Eintrag zu lesen sein soll.
 Damit wird die Sitzungsliste zum Programm mehrerer Sitzungen. Ein Griff auf
@@ -486,9 +495,18 @@ Der Weg führt nur in eine Richtung. Wird eine Sitzung abgeschlossen, wandert
 alles Unerledigte **auf die nächste geplante Sitzung** und ist von da an eine
 Pendenz; dort steht es unter **Pendenzen** und nicht unter den neuen
 Traktanden. Steht noch keine nächste Sitzung fest, bleibt es im Sammelkorb und
-erscheint so lange unter «Pendenzen»; die nächste Sitzung holt es mit einem
-Griff zurück («_n_ Pendenzen» in der Werkzeugleiste). Angeschrieben wird nur
-die Pendenz: dass sie pendent ist, sagt schon das Wort.
+erscheint so lange unter «Pendenzen» – unter «Sitzungen» sagt eine gelbe
+Meldung, wie viele Punkte auf eine Sitzung warten. **Sobald die nächste
+Sitzung geplant ist, wandert der Sammelkorb von selbst hinein**; niemand muss
+dafür die Sitzung öffnen. Zurück in eine Sitzung, aus der ein Punkt eben
+verschoben oder in der eine ständige Pendenz eben abgehakt wurde, wandert
+dabei nichts – erst in eine spätere. Der Knopf «_n_ Pendenzen» in der
+Werkzeugleiste bleibt für den Fall, dass etwas von Hand geholt werden soll.
+Angeschrieben wird nur die Pendenz: dass sie pendent ist, sagt schon das Wort.
+
+Ein Traktandum, das erfasst wurde, als keine Sitzung geplant war, steht bis
+dahin ebenfalls unter «Pendenzen» – es hat sonst keinen Ort, an dem es zu
+sehen wäre.
 
 **Eine Sitzung hat drei Abschnitte, und sie stehen in der Reihenfolge, in der
 sie durchgegangen werden:**
@@ -558,8 +576,8 @@ und hakt sie dann ab.
 
 **Solange sie wartet, steht sie nirgends im Weg.** Eine monatliche Pendenz,
 die eben abgehakt wurde, wandert entweder gleich in die erste Sitzung, die
-spät genug liegt, oder sie wartet im Sammelkorb – dort wird sie von
-«Pendenzen übernehmen» übergangen, bis ihr Tag gekommen ist, und sie zählt
+spät genug liegt, oder sie wartet im Sammelkorb – dort bleibt sie liegen,
+bis eine Sitzung geplant ist, die spät genug liegt, und sie zählt
 auch nicht zu den offenen Punkten auf der Übersicht. In der Pendenzenliste
 steht sie weiterhin, mit ihrem Takt und dem Tag daneben: «↻ Jeden Monat ab
 01.10.2026».
@@ -649,8 +667,8 @@ Das Datum ist kein Fälligkeitsdatum, sondern der Tag, **ab dem der Punkt
 wieder in eine Sitzung gehört**: Wer auf den 1. Januar verschiebt, findet ihn
 in der ersten Sitzung an oder nach dem 1. Januar, etwa am 5. Januar. Ist so
 spät noch keine geplant, wartet er unter «Pendenzen» mit dem Etikett «ab
-_Datum_». Einer früheren Sitzung wird er weder angeboten noch von «Pendenzen
-übernehmen» mitgenommen; die erste Sitzung, die spät genug liegt, nimmt ihn
+_Datum_». Einer früheren Sitzung wird er weder angeboten noch in sie
+mitgenommen; die erste Sitzung, die spät genug liegt, nimmt ihn von selbst
 auf – genau wie eine ständige Pendenz, die auf ihre nächste Runde wartet.
 Festgehalten wird der Tag am Eintrag (`deferredUntil`, siehe
 [`src/lib/defer.ts`](src/lib/defer.ts)). Die früheren Ziele «um eine Woche»,
@@ -1034,8 +1052,8 @@ dem Titel, der Beschreibung und dem Monat, für den sie gilt.
 > wechselt**.
 
 **Sie steht in keiner Sitzung.** Nicht auf der Traktandenliste, nicht im
-Sitzungsmodus, nicht im gedruckten Protokoll – und «Pendenzen übernehmen»
-nimmt sie nicht mit. Sie gehört dem Monat und nicht dem Sitzungstisch; deshalb
+Sitzungsmodus, nicht im gedruckten Protokoll – und wenn der Sammelkorb in die
+nächste Sitzung wandert, bleibt sie liegen. Sie gehört dem Monat und nicht dem Sitzungstisch; deshalb
 fehlt an ihr auch «Verschieben». Wo sie erscheint, ist die Pendenzenliste:
 unter **Meine** bei dem, der den Monat führt, und unter **Pendent** bei allen,
 mit dem Monat als Etikett («↻ August 2026»).

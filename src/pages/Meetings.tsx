@@ -27,15 +27,13 @@ import {
   fromDateTimeInput,
 } from '@/lib/dates'
 import { isUpcomingMeeting } from '@/lib/meetingScope'
+import { countWaitingForMeeting } from '@/lib/meetingUpkeep'
 import {
   asDeferredIn,
   asDoneIn,
-  dayKey,
   isDeferredView,
   itemsByMeeting as groupByMeeting,
 } from '@/lib/standing'
-import { itemWaits } from '@/lib/defer'
-import { isDutyItem } from '@/lib/monthlyDuties'
 import { cn, matchesSearch } from '@/lib/utils'
 import { searchSnippet } from '@/lib/search'
 import { groupBySection } from '@/services/agenda'
@@ -188,15 +186,19 @@ export function Meetings() {
 
   const inScope =
     filter === 'upcoming' ? upcoming : filter === 'past' ? past : [...upcoming, ...past]
-  /* Ohne die Monatspendenzen: Die warten auf keine Sitzung, sondern
-     gehören dem Monat (siehe `lib/monthlyDuties`). Und ohne, was heute
-     noch gar nicht dran ist – eine ständige Pendenz vor ihrer nächsten
-     Runde, ein Punkt, der auf einen späteren Tag verschoben wurde (siehe
-     `lib/defer`). */
-  const today = dayKey(new Date())
-  const unassignedCount = openItems.filter(
-    (item) => !item.meetingId && !isDutyItem(item) && !itemWaits(item, today),
-  ).length
+  /*
+   * Was auf eine Sitzung wartet, die es noch nicht gibt.
+   *
+   * Steht eine passende Sitzung an, wandert der Sammelkorb von selbst
+   * hinein (siehe `hooks/useMeetingUpkeep`) – dann gibt es nichts zu
+   * melden. Gezählt wird also nur, wofür keine geplant ist. Ohne die
+   * Monatspendenzen und ohne, was heute noch gar nicht dran ist (siehe
+   * `countWaitingForMeeting`).
+   */
+  const unassignedCount = useMemo(
+    () => countWaitingForMeeting(openItems, meetings, now),
+    [openItems, meetings, now],
+  )
 
   /*
    * Was der Suchbegriff trifft – je Sitzung die passenden Einträge.
@@ -336,8 +338,13 @@ export function Meetings() {
       {unassignedCount > 0 && (
         <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
           {unassignedCount} Pendenz{unassignedCount === 1 ? '' : 'en'} warte
-          {unassignedCount === 1 ? 't' : 'n'} auf eine Sitzung. Öffne die nächste Sitzung, um sie zu
-          übernehmen.
+          {unassignedCount === 1 ? 't' : 'n'} auf eine Sitzung. Bis dahin
+          {unassignedCount === 1 ? ' steht sie' : ' stehen sie'} unter{' '}
+          <Link to="/pendenzen" className="font-medium underline">
+            Pendenzen
+          </Link>{' '}
+          und {unassignedCount === 1 ? 'kommt' : 'kommen'} von selbst in die nächste Sitzung, sobald
+          eine geplant ist.
         </div>
       )}
 
@@ -949,7 +956,7 @@ export function MeetingForm({
       open={open}
       onClose={onClose}
       title="Sitzung planen"
-      description="Offene Pendenzen kannst du danach mit einem Klick übernehmen."
+      description="Offene Pendenzen kommen von selbst in die neue Sitzung."
       footer={
         <>
           <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>
