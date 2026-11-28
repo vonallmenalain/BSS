@@ -400,6 +400,128 @@ Fastensonntag
   assert.equal(januar.intro, 'Ein neuer Anfang')
 })
 
+/**
+ * Die vier Lektionen des Januars 2027 – nicht die Monatsübersicht, sondern
+ * jede Lektion einzeln geöffnet, kopiert und untereinander eingefügt. Jede
+ * Seite beginnt mit Menü und dem Sprungverweis «Skip to Main Content», der
+ * auf die Lektion selbst führt. Ein Thema des Monats steht nur im Satz der
+ * Fastsonntagslektion. Gekürzt, sonst wie eingefügt.
+ */
+const JANUAR_EINZELN = `
+[Mehr dazu](https://newsroom.churchofjesuschrist.org/article/first-presidency-christmas-devotional-to-air-on-december-6)
+[Skip to Main Content](https://www.churchofjesuschrist.org/study/ftsoy/2027/01/fsy-lessons/01-fast-sunday?lang=deu#main)Sign In
+
+* [Meine Seite](https://www.churchofjesuschrist.org/my-home?lang=deu)
+* Archive
+
+Filter Search Gesamter InhaltHeilige SchriftenFür eine starke JugendSupportcenterOnline Store
+[Gemeindehaus-Suche](https://www.churchofjesuschrist.org/welcome/find-a-church?lang=deu)[Deutsch](https://www.churchofjesuschrist.org/languages?lang=deu&langs=*)[Barrierefreiheit](https://www.churchofjesuschrist.org/learn/accessibility-statement?lang=deu)Hilfsmittel
+1. Befasse dich mit dem Kapitel aus dem Wegweiser „Für eine starke Jugend“
+Für eine starke Jugend, Januar 2027
+Standard-Studiensammlung
+Fastsonntag
+1. Befasse dich mit dem Kapitel aus dem Wegweiser „Für eine starke Jugend“
+Im Januar lautet das Thema in den Klassen der Jungen Damen und in den Kollegien des Aaronischen Priestertums: [„Gottes Plan ist auch für dich!“](https://www.churchofjesuschrist.org/study/manual/for-the-strength-of-youth/01-gods-plan-for-you?lang=deu) (Für eine starke Jugend – ein Wegweiser für Entscheidungen, S. 6–9.)
+Hier sind einige Anregungen als Orientierung für das Unterrichtsgespräch:
+
+* Wähle eine ewige Wahrheit aus, über die ihr sprechen könnt.
+
+[Mehr dazu](https://newsroom.churchofjesuschrist.org/article/first-presidency-christmas-devotional-to-air-on-december-6)
+[Skip to Main Content](https://www.churchofjesuschrist.org/study/ftsoy/2027/01/fsy-lessons/02-second-sunday?lang=deu#main)Sign In
+
+Suchen[Gemeindehaus-Suche](https://www.churchofjesuschrist.org/welcome/find-a-church?lang=deu)[Deutsch](https://www.churchofjesuschrist.org/languages?lang=deu&langs=*)Hilfsmittel
+2. Erfahre mehr über den Erlösungsplan
+Für eine starke Jugend, Januar 2027
+Standard-Studiensammlung
+Zweiter Sonntag
+2. Erfahre mehr über den Erlösungsplan
+Wenn du Gottes Erlösungsplan verstehst, findest du Antworten auf die Fragen des Lebens.
+
+* Was bedeutet ein Name?
+Lies die folgenden Schriftstellen: [2 Nephi 9:6,13](https://www.churchofjesuschrist.org/study/scriptures/bofm/2-ne/9?lang=deu&id=p6,p13#p6); [11:5](https://www.churchofjesuschrist.org/study/scriptures/bofm/2-ne/11?lang=deu&id=p5#p5)
+
+[Anregungen](https://research.churchofjesuschrist.org/jfe/form/SV_da3uAscVgcSOlxA?lang=deu)
+[Skip to Main Content](https://www.churchofjesuschrist.org/study/ftsoy/2027/01/fsy-lessons/03-third-sunday?lang=deu#main)Sign In
+
+Suchen[Gemeindehaus-Suche](https://www.churchofjesuschrist.org/welcome/find-a-church?lang=deu)Hilfsmittel
+3. Erfahre mehr über deine Beziehung zu Gott
+Für eine starke Jugend, Januar 2027
+Standard-Studiensammlung
+Dritter Sonntag
+3. Erfahre mehr über deine Beziehung zu Gott
+Ich weiß, dass Gott _______________. Deshalb kann (oder werde) ich ________________________.
+[Anregungen](https://research.churchofjesuschrist.org/jfe/form/SV_da3uAscVgcSOlxA?lang=deu)
+[Skip to Main Content](https://www.churchofjesuschrist.org/study/ftsoy/2027/01/fsy-lessons/04b-fourth-sunday?lang=deu#main)Sign In
+
+Suchen[Gemeindehaus-Suche](https://www.churchofjesuschrist.org/welcome/find-a-church?lang=deu)Hilfsmittel
+4. Ein Sohn Gottes werden, der seine Bündnisse hält
+Für eine starke Jugend, Januar 2027
+Standard-Studiensammlung
+Letzter Sonntag: Kollegien des Aaronischen Priestertums
+4. Ein Sohn Gottes werden, der seine Bündnisse hält
+Gemeinsames Schriftstudium
+In [Mose 5:1-12](https://www.churchofjesuschrist.org/study/scriptures/pgp/moses/5?lang=deu&id=p1-p12#p1) wird geschildert, wie Adam und Eva gelebt haben. Achte darauf, 1. was Adam getan und 2. was er gesagt hat.
+[Anregungen](https://research.churchofjesuschrist.org/jfe/form/SV_da3uAscVgcSOlxA?lang=deu)
+`
+
+test('einzeln kopierte Lektionen ergeben Monat, Thema und vier Lektionen', () => {
+  const months = parsePastedApTopics(JANUAR_EINZELN)
+
+  assert.equal(months.length, 1)
+  const [januar] = months
+  assert.equal(januar.month, '2027-01')
+  // Aus dem Satz «Im Januar lautet das Thema …» der Fastsonntagslektion.
+  assert.equal(januar.intro, 'Gottes Plan ist auch für dich!')
+  // Die Titel – nicht «Skip to Main Content», obwohl dieser Verweis auf die
+  // Lektion führt.
+  assert.deepEqual(
+    januar.lessons.map((lesson) => [lesson.slot, lesson.topic]),
+    [
+      ['fast', 'Befasse dich mit dem Kapitel aus dem Wegweiser „Für eine starke Jugend“'],
+      ['second', 'Erfahre mehr über den Erlösungsplan'],
+      ['third', 'Erfahre mehr über deine Beziehung zu Gott'],
+      ['fourth', 'Ein Sohn Gottes werden, der seine Bündnisse hält'],
+    ],
+  )
+})
+
+test('im Januar 2027 kommen die Lektionen auf die ersten vier Sonntage, der fünfte bleibt offen', () => {
+  const [januar] = parsePastedApTopics(JANUAR_EINZELN)
+  const rows = apTopicRows(januar)
+
+  assert.deepEqual(
+    rows.map((row) => [row.date, row.title]),
+    [
+      [
+        '2027-01-03',
+        'Gottes Plan ist auch für dich! – Kapitel aus dem Wegweiser „Für eine starke Jugend“',
+      ],
+      ['2027-01-10', 'Gottes Plan ist auch für dich! – Erfahre mehr über den Erlösungsplan'],
+      ['2027-01-17', 'Gottes Plan ist auch für dich! – Erfahre mehr über deine Beziehung zu Gott'],
+      [
+        '2027-01-24',
+        'Gottes Plan ist auch für dich! – Ein Sohn Gottes werden, der seine Bündnisse hält',
+      ],
+      ['2027-01-31', ''],
+    ],
+  )
+  assert.deepEqual(apLessonsWithoutClass(januar), [])
+})
+
+test('ein Thema aus der Übersicht geht dem Satz der Fastsonntagslektion vor', () => {
+  const beides = `
+Für eine starke Jugend, Dezember 2026
+Januar: Lektionen am Sonntag – Für eine starke Jugend
+Januar
+Ein neuer Anfang
+Fastensonntag
+1. Befasse dich mit dem Kapitel aus dem Wegweiser „Für eine starke Jugend“
+Im Januar lautet das Thema in den Klassen: „Etwas anderes“
+`
+  const [januar] = parsePastedApTopics(beides)
+  assert.equal(januar.intro, 'Ein neuer Anfang')
+})
+
 test('was keine Monatsseite ist, ergibt nichts', () => {
   assert.deepEqual(parsePastedApTopics(''), [])
   assert.deepEqual(parsePastedApTopics('Irgendein Text ohne Monat und ohne Lektion'), [])
