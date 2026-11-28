@@ -217,7 +217,8 @@ export function ImportApTopics() {
               Auf <strong>churchofjesuschrist.org</strong> das Heft{' '}
               <strong>«Für eine starke Jugend»</strong> für den gewünschten Monat öffnen, die Seite
               markieren (Strg bzw. Cmd + A), kopieren und hier einfügen. Menü, Artikel und Fusszeile
-              dürfen mitkommen – gelesen werden nur die Abschnitte «Lektionen am Sonntag».
+              dürfen mitkommen – gelesen werden nur die Abschnitte «Lektionen am Sonntag». Es geht
+              auch Lektion für Lektion: jede Seite kopieren und alle untereinander einfügen.
             </>
           }
           placeholder="Hier einfügen."

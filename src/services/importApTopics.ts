@@ -46,6 +46,15 @@ import { apClassSundays, isGeneralConferenceSunday, sundaysOfMonth } from './apS
  * Sonntag die Fassung der Jungen Damen (`04a`) von der der Kollegien
  * (`04b`).
  *
+ * **Oder Lektion für Lektion.** Wer statt der Übersicht jede Lektion einzeln
+ * öffnet und kopiert, fügt vier Seiten untereinander ein – ohne Überschrift
+ * «Lektionen am Sonntag», dafür je mit dem nummerierten Titel, dem Heft
+ * («Für eine starke Jugend, Januar 2027») und der Rubrik. Der Sprungverweis
+ * «Skip to Main Content» zuoberst führt dabei auf die Lektion selbst; er
+ * zählt nicht als Lektion, sonst stünde er als Titel da. Das Thema des
+ * Monats nennt hier nur der Satz «Im Januar lautet das Thema …: „…“» in der
+ * Lektion des Fastsonntags (siehe `themesOf`).
+ *
  * **Der vierte Sonntag steht zweimal da**, erst für die Jungen Damen, dann
  * für die Kollegien des Aaronischen Priestertums. Der Plan hier ist der
  * der Kollegien, also gilt deren Fassung – erkannt an der Adresse oder an
@@ -114,6 +123,9 @@ const LESSON_URL = /\/ftsoy\/(\d{4})\/(\d{2})\/(fsy-lessons\/)?(\d{2})([a-z])?(?
  */
 const LESSON_NAME = /^(?:intro|fast-sunday|(?:second|third|fourth|last)-sunday|activity-idea)$/i
 
+/** Der Sprungverweis zuoberst jeder Seite – `…/02-second-sunday?lang=deu#main`. */
+const SKIP_LINK = /#main\b/i
+
 /** «2. Erfahre mehr über …» – die Nummer gehört zur Lektion, nicht zum Thema. */
 const NUMBERED = /^([1-4])\.\s+(.*\S)/
 
@@ -160,6 +172,16 @@ const MONTH_YEAR = new RegExp(`\\b(${MONTH_NAMES})\\s+(\\d{4})\\b`, 'i')
 
 /** «Für eine starke Jugend, Oktober 2026» – die Überschrift des Hefts. */
 const ISSUE = new RegExp(`^Für eine starke Jugend\\s*,\\s*(${MONTH_NAMES})\\s+(\\d{4})\\b`, 'i')
+
+/**
+ * «Im Januar lautet das Thema in den Klassen … : „Gottes Plan ist auch für
+ * dich!“» – so nennt die Lektion des Fastsonntags das Thema des Monats.
+ * Das Anführungszeichen kann in einem Verweis stehen (`[„…“](…)`).
+ */
+const THEME_SENTENCE = new RegExp(
+  `\\bIm\\s+(${MONTH_NAMES})\\s+lautet das Thema\\b[^:\\n]*:\\s*\\[?\\s*„([^“\\n]+)“`,
+  'gi',
+)
 
 function clean(text: string): string {
   return (
@@ -220,6 +242,10 @@ interface Entry {
 }
 
 function lessonLink(url: string): LessonLink | null {
+  // «Skip to Main Content» führt auf die Seite, auf der man schon ist – bei
+  // einer Lektion also auf sie selbst. Ein Verweis auf die Lektion ist das
+  // nicht, und sein Text ist erst recht nicht ihr Titel.
+  if (SKIP_LINK.test(url)) return null
   const match = url.match(LESSON_URL)
   if (!match) return null
   if (!match[3] && !LESSON_NAME.test(match[6] ?? '')) return null
@@ -479,7 +505,8 @@ function readSection(section: Section, page: string | null): SectionResult | nul
  * heisst: Es wurde etwas anderes eingefügt, und die Oberfläche sagt es.
  */
 export function parsePastedApTopics(text: string): ParsedApTopics[] {
-  const entries = entriesOf(clean(text))
+  const cleaned = clean(text)
+  const entries = entriesOf(cleaned)
   const page = issueOfPage(entries)
   const months = new Map<string, { intro: string; lessons: Map<ApLessonSlot, Candidate> }>()
 
@@ -496,10 +523,12 @@ export function parsePastedApTopics(text: string): ParsedApTopics[] {
     months.set(result.month, known)
   }
 
+  const themes = themesOf(cleaned)
+
   return [...months.entries()]
     .map(([month, known]) => ({
       month,
-      intro: tidy(known.intro),
+      intro: tidy(known.intro || (themes.get(Number(month.slice(5, 7))) ?? '')),
       lessons: AP_LESSON_SLOTS.filter((slot) => known.lessons.has(slot)).map((slot) => ({
         slot,
         topic: stripNumber(known.lessons.get(slot)?.text ?? ''),
@@ -507,6 +536,26 @@ export function parsePastedApTopics(text: string): ParsedApTopics[] {
     }))
     .filter((month) => month.lessons.length > 0)
     .sort((a, b) => a.month.localeCompare(b.month))
+}
+
+/**
+ * Die Themen der Monate, wie sie die Lektion des Fastsonntags nennt – je
+ * Monat (1 bis 12) das erste.
+ *
+ * Wer statt der Monatsübersicht die einzelnen Lektionen kopiert, bringt
+ * keinen Einstieg mit und damit keine Zeile, die nur das Thema nennt. Der
+ * Fastsonntag sagt es trotzdem: «Im Januar lautet das Thema …: „Gottes Plan
+ * ist auch für dich!“». Es gilt nur, wo der Abschnitt selbst kein Thema
+ * hergibt.
+ */
+function themesOf(text: string): Map<number, string> {
+  const themes = new Map<number, string>()
+  for (const match of text.matchAll(THEME_SENTENCE)) {
+    const month = monthNumber(match[1])
+    const theme = tidy(match[2])
+    if (theme && !themes.has(month)) themes.set(month, theme)
+  }
+  return themes
 }
 
 /* ------------------------------------------------------------------ */
