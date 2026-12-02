@@ -1158,7 +1158,7 @@ für alle Unterpunkte.
 | **Bekanntmachungen** | Liste pro Sonntag und wiederkehrende Serien in **einer** Reihenfolge, von Hand zu legen             |
 | **Angelegenheiten**  | Bestätigungen, Entlassungen, Segnungen, Konfirmierungen – ebenfalls in gelegter Reihenfolge        |
 | **Ansprachen**       | Programmplätze vergeben, Vorschlagsliste, Verlauf                                                   |
-| **Musik**            | Organist und Dirigent, drei bis vier Lieder und Musikeinlagen – mit Filter nach Person und Ausdruck |
+| **Musik**            | Organist und Dirigent, die drei festen Lieder, beliebig viele Zwischenlieder und Musikeinlagen – zwischen die Ansprachen zu schieben, mit Filter nach Person und Ausdruck |
 | **Gebet**            | Anfangs- und Schlussgebet, mit «zuletzt gebetet»                                                    |
 
 Die letzten drei lassen sich einzeln abgeben – siehe
@@ -1321,9 +1321,11 @@ Erfasst wird trotzdem nichts doppelt: Es sind dieselben Daten wie in den
 **Ansprachen**, ein dort gewähltes Lied auch hier – und beide Seiten ordnen
 gleich. Die Reihenfolge der Ansprachen ist ihre Position (`slot`), nach der
 auch **Ansprachen** sortiert; wird sie auf der einen Seite verschoben, folgt
-die andere. Zwischenlied und Musikeinlagen merken sich, nach wie vielen
+die andere. Zwischenlieder und Musikeinlagen merken sich, nach wie vielen
 Ansprachen sie folgen. Ohne Zutun ergibt das den Normalfall: eine Ansprache,
-das Zwischenlied, die Schlussansprache.
+das Zwischenlied, die Schlussansprache. Ein weiteres Zwischenlied – der Knopf
+**Zwischenlied** steht beim Bearbeiten immer da – kommt hinter das erste,
+ebenfalls vor die Schlussansprache, und lässt sich von dort weiterschieben.
 
 Beide Seiten bauen ihre Liste aus **derselben** Funktion (`talkPositions` in
 `lib/program`) – mit denselben Personen, derselben Folge und denselben
@@ -1516,6 +1518,29 @@ Der Vermerk hält sie aus den **Vorschlägen** heraus, nicht aus dem Programm.
 
 ### Musik: wer spielt, wer dirigiert – Filter und Ausdruck
 
+**Zwischen den Ansprachen.** Unter den drei festen Liedern (Anfang, Abendmahl,
+Schluss) steht der Teil, der sich jeden Sonntag anders zusammensetzt: **beliebig
+viele Zwischenlieder und Musikeinlagen**, mit den Ansprachen dazwischen – in
+der Folge, in der die Versammlung abläuft. Die Knöpfe **Zwischenlied** und
+**Musikeinlage** fügen je einen Punkt hinzu; er kommt vor die
+Schlussansprache. Von dort wird er mit den Pfeilen oder – am Zeigergerät –
+am Griff an seinen Platz geschoben, auch zwischen zwei Ansprachen. Die
+Ansprachen selbst sind hier nur Wegmarken: Sie stehen grau da und bleiben, wo
+sie sind; geordnet werden sie unter «Ansprachen» und «Leitung». Die
+Reihenfolge ist dieselbe wie unter «Leitung» und wird beim Verschieben sofort
+geschrieben. Wer die Ansprachen nicht sehen darf – die Assistenz, die nur die
+Musik hat –, sieht ihre Plätze trotzdem, bloss ohne Namen.
+
+Ein geleertes Liedfeld entfernt ein Zwischenlied nicht – wer die Nummer
+löscht, um eine andere einzutippen, behält die Zeile. Weg ist es über den
+Papierkorb, mit «Rückgängig» in der Meldung.
+
+> Früher gab es genau ein Zwischenlied, gespeichert als `hymns.intermediate`.
+> Es wird weiterhin gelesen und steht als erstes in der Liste
+> (`intermediateHymns`), unter seiner alten Kennung – sein Platz zwischen den
+> Ansprachen bleibt damit derselbe. Mit dem nächsten Speichern des Sonntags
+> wandert es ganz in die Liste.
+
 **Zwei Personen je Sonntag: ein Organist und ein Dirigent.** Beide tragen die
 ganze Versammlung – deshalb stehen sie zuoberst unter «Musik» und nicht bei
 jedem einzelnen Lied. Nebeneinander am Bildschirm, untereinander am Telefon.
@@ -1569,7 +1594,10 @@ ganze Gemeinde: Ein Name, hinter dem kein einziger Sonntag steht, wäre in
 einem Filter nichts als Leerlauf.
 
 **Exportieren.** Der Knopf oben rechts öffnet den Ausdruck: eine Tabelle mit
-Datum, den Eingeteilten und den vier Liedplätzen, eine Zeile je Sonntag. Sie
+Datum, den Eingeteilten und den Liedern, eine Zeile je Sonntag – Anfangslied,
+Abendmahlslied, Zwischenlied und Schlusslied. Mehrere Zwischenlieder teilen
+sich ihre Spalte und stehen darin untereinander, in der Folge, in der sie
+gesungen werden. Sie
 ist zum Weitergeben gedacht – wer eingeteilt ist, sieht darauf, wann er dran
 ist und was gesungen wird.
 
@@ -3519,7 +3547,7 @@ _Nur lesen_ oder _Bearbeiten_:
 | Bereich        | Was damit offensteht                                                          |
 | -------------- | ----------------------------------------------------------------------------- |
 | **Ansprachen** | die ganze Ansprachenplanung – Programm, Vorschläge, Verlauf, Zuständigkeit    |
-| **Musik**      | Organist, Dirigent, Gemeindelieder und Musikeinlagen des Sonntags samt Ausdruck |
+| **Musik**      | Organist, Dirigent, Gemeindelieder, Zwischenlieder und Musikeinlagen des Sonntags – samt ihrem Platz zwischen den Ansprachen – und Ausdruck |
 | **Gebet**      | Anfangs- und Schlussgebet samt Vorschlagsliste und Verlauf                     |
 
 Einer, zwei oder alle drei, und jeder für sich: Der eine sucht die Lieder aus

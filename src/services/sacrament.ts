@@ -17,6 +17,7 @@ import {
   HYMN_SLOTS,
   type AnnouncementEntry,
   type BusinessEntry,
+  type IntermediateHymn,
   type MusicalNumber,
   type SacramentKind,
   type SacramentMeeting,
@@ -31,6 +32,10 @@ import {
 export {
   buildProgram,
   countOpenPositions,
+  fixedHymnsOf,
+  intermediateHymnsInOrder,
+  intermediateHymnsOf,
+  isBlankHymn,
   nextOpenPosition,
   nextTalkStatus,
   nextTalkSlot,
@@ -110,15 +115,25 @@ export async function saveSacramentMeeting(
 
   /*
    * `merge: true` führt auch verschachtelte Objekte zusammen. Ein entferntes
-   * Zwischenlied bliebe deshalb stehen: Es fehlt zwar im neuen Objekt, wird
-   * aber nicht überschrieben. Jeder Liedplatz wird darum ausdrücklich gesetzt
+   * Lied bliebe deshalb stehen: Es fehlt zwar im neuen Objekt, wird aber
+   * nicht überschrieben. Jeder Liedplatz wird darum ausdrücklich gesetzt
    * oder gelöscht.
    */
+  const hymns: Record<string, unknown> = {}
   if (patch.hymns) {
-    data.hymns = Object.fromEntries(
-      HYMN_SLOTS.map((slot) => [slot, patch.hymns?.[slot] ?? deleteField()]),
-    )
+    for (const slot of HYMN_SLOTS) hymns[slot] = patch.hymns[slot] ?? deleteField()
   }
+
+  /*
+   * Das eine Zwischenlied früherer Fassungen (`hymns.intermediate`) steht
+   * nach dem Lesen vorne in der Liste (siehe `intermediateHymnsOf`). Wird die
+   * Liste geschrieben, ist es darin aufgehoben – und fällt am alten Ort weg.
+   * Bliebe es dort, käme ein entferntes Zwischenlied beim nächsten Lesen
+   * wieder zum Vorschein.
+   */
+  if (patch.intermediateHymns) hymns.intermediate = deleteField()
+
+  if (Object.keys(hymns).length > 0) data.hymns = hymns
 
   return commit(
     setDoc(
@@ -218,6 +233,11 @@ export function newMusicalNumber(partial: Partial<MusicalNumber> = {}): MusicalN
   }
 }
 
+/** Ein Zwischenlied, zu dem noch nichts erfasst ist – es steht als offener Punkt im Ablauf. */
+export function newIntermediateHymn(): IntermediateHymn {
+  return { id: uid(), number: null, code: '', title: '' }
+}
+
 /** Ein Element in einer Liste ersetzen – ohne die übrigen anzufassen. */
 export function replaceInList<T extends { id: string }>(list: T[], next: T): T[] {
   return list.map((entry) => (entry.id === next.id ? next : entry))
@@ -264,6 +284,25 @@ export async function saveProgramOrder(
   // Ein Batch, ganz oder gar nicht – ein halb geschriebener Tausch liesse
   // zwei Ansprachen auf demselben Platz stehen.
   await updateTalkSlots(slots.map((entry) => ({ id: entry.id, slot: entry.slot })))
+  return saveSacramentMeeting(date, { programOrder: order })
+}
+
+/**
+ * Legt fest, wo Zwischenlieder und Musikeinlagen zwischen den Ansprachen
+ * stehen – und rührt die Ansprachen dabei nicht an.
+ *
+ * Der Weg für «Musik»: Dort wird nur geschoben, was zur Musik gehört. Die
+ * Folge der Ansprachen bleibt, wie sie ist; `planProgramOrder` liefert sie
+ * deshalb unverändert zurück, und ihre Positionen werden gar nicht erst
+ * geschrieben. Das ist mehr als Vorsicht: Wer nur die Musik bearbeiten darf,
+ * darf an den Ansprachen nichts ändern (siehe `firestore.rules`).
+ */
+export async function saveProgramPlacement(
+  date: Date,
+  keys: string[],
+  talks: Talk[],
+): Promise<SaveOutcome> {
+  const { order } = planProgramOrder(keys, talks)
   return saveSacramentMeeting(date, { programOrder: order })
 }
 

@@ -570,6 +570,30 @@ describe('Assistenz der Abendmahlsversammlung', () => {
       ),
     )
 
+    // Mehrere Zwischenlieder – und wo sie zwischen den Ansprachen stehen.
+    // Das alte, einzelne Zwischenlied fällt dabei aus den Liedern heraus.
+    await assertSucceeds(
+      setDoc(
+        doc(asMusicAssistant(), 'sacramentMeetings', '2026-08-09'),
+        {
+          hymns: { opening: { number: 2, title: 'Der Geist aus den Höhen' } },
+          intermediateHymns: [
+            { id: 'intermediate', number: 100, code: '100', title: 'Lied' },
+            { id: 'z2', number: 85, code: '85', title: 'Ein anderes Lied' },
+          ],
+          musicalNumbers: [],
+        },
+        { merge: true },
+      ),
+    )
+    await assertSucceeds(
+      setDoc(
+        doc(asMusicAssistant(), 'sacramentMeetings', '2026-08-09'),
+        { programOrder: ['slot:1', 'hymn:intermediate', 'slot:2', 'hymn:z2', 'slot:3'] },
+        { merge: true },
+      ),
+    )
+
     // Organist und Dirigent gehören zur Musik: Beide tragen die Lieder, und
     // wer die Lieder aussucht, teilt sie ein – als Mitglied oder als
     // blosser Name.
@@ -626,6 +650,14 @@ describe('Assistenz der Abendmahlsversammlung', () => {
       setDoc(
         doc(asMusicAssistant(), 'sacramentMeetings', '2026-08-09'),
         { hymns: {}, notes: 'heimlich' },
+        { merge: true },
+      ),
+    )
+    // Die Reihenfolge darf sie legen, die Zahl der Ansprachen nicht.
+    await assertFails(
+      setDoc(
+        doc(asMusicAssistant(), 'sacramentMeetings', '2026-08-09'),
+        { programOrder: ['hymn:z2'], talkSlots: 5 },
         { merge: true },
       ),
     )

@@ -217,8 +217,8 @@ Besucher, Bekanntmachungen, Anfangslied und Anfangsgebet, Angelegenheiten,
 Namensgebung und Konfirmierung (nur wenn erfasst), Abendmahl, Botschaften und
 Musik, Schlusslied und Schlussgebet, Nachspiel. Alle Werte erscheinen
 automatisch. Angepasst wird hier nur, wer leitet und präsidiert, wen man
-begrüsst – und die Reihenfolge von Ansprachen, Zeugnissen, Zwischenlied und
-Musikeinlagen.
+begrüsst – und die Reihenfolge von Ansprachen, Zeugnissen, Zwischenliedern
+und Musikeinlagen.
 
 Diese Seite wird während der Versammlung gelesen, nicht nur davor ausgefüllt.
 Ohne «Bearbeiten» steht deshalb nur der Ablauf da: kein erklärender Satz, kein
@@ -251,9 +251,10 @@ trotzdem einordnen. Festgehalten wird dafür ein Band aus Schlüsseln am
 Sonntag – kein Eingriff in die Serie, die an allen anderen Sonntagen bleibt,
 wo sie war.
 
-**Musik.** Anfangs-, Abendmahls- und Schlusslied, dazu das freiwillige
-Zwischenlied und beliebig viele Musikeinlagen mit den vortragenden
-Mitgliedern. Erfasst wird nur die Liednummer – den Titel liefert die
+**Musik.** Anfangs-, Abendmahls- und Schlusslied, dazu beliebig viele
+Zwischenlieder und Musikeinlagen mit den vortragenden Mitgliedern. Wo sie
+zwischen den Ansprachen stehen, wird auch hier gelegt – mit Pfeilen oder
+durch Ziehen, in derselben Reihenfolge wie unter «Leitung». Erfasst wird nur die Liednummer – den Titel liefert die
 importierte Liederliste. Er wird im Programm mitgespeichert, damit ein
 verteiltes Programm nach einem Neuimport gleich bleibt.
 
@@ -548,8 +549,9 @@ sacramentMeetings/{yyyy-MM-dd}
                        ├─ presidingName, conductingName
                        │                Personen ohne Konto, ausgeschrieben
                        ├─ talkSlots     Ausnahme zur Standardanzahl
-                       ├─ hymns         opening | sacrament |
-                       │                intermediate | closing
+                       ├─ hymns         opening | sacrament | closing
+                       │                (intermediate: Altbestand)
+                       ├─ intermediateHymns[]  Zwischenlieder
                        ├─ musicalNumbers[], announcements[], business[]
                        └─ programOrder  Reihenfolge «Botschaften und Musik»
 prayers/{yyyy-MM-dd_slot}

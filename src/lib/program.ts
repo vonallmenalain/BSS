@@ -1,8 +1,12 @@
 import {
-  HYMN_SLOT_LABELS,
+  HYMN_SLOTS,
+  INTERMEDIATE_HYMN_LABEL,
   isTalkPlaceholder,
+  LEGACY_INTERMEDIATE_ID,
   TALK_KIND_LABELS,
   type HymnChoice,
+  type HymnSlot,
+  type IntermediateHymn,
   type Talk,
   type TalkKind,
   type TalkStatus,
@@ -10,7 +14,7 @@ import {
 
 /**
  * Der Teil zwischen Abendmahl und Schlusslied: Ansprachen, Zeugnisse,
- * Zwischenlied und Musikeinlagen.
+ * Zwischenlieder und Musikeinlagen.
  *
  * Hier steht nur das Ordnen – ohne Firestore, damit es sich prüfen lässt.
  * Geschrieben wird in `services/sacrament`.
@@ -18,15 +22,94 @@ import {
 
 /** Nur die Felder des Programms, die für die Reihenfolge zählen. */
 export interface ProgramSource {
+  /** `intermediate` ist Altbestand – siehe `intermediateHymnsOf`. */
   hymns?: { intermediate?: HymnChoice }
+  intermediateHymns?: IntermediateHymn[]
   musicalNumbers?: { id: string; title: string }[]
   programOrder?: string[]
+}
+
+/* ------------------------------------------------------------------ */
+/* Zwischenlieder                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Die Zwischenlieder eines Sonntags – auch das eine aus früheren Fassungen.
+ *
+ * Früher gab es genau ein Zwischenlied, gespeichert als `hymns.intermediate`.
+ * Es steht hier vorne in der Liste, unter der Kennung, die es im Ablauf
+ * schon immer hatte («hymn:intermediate») – sein Platz zwischen den
+ * Ansprachen bleibt damit erhalten. Gespeichert wird danach nur noch die
+ * Liste (siehe `saveSacramentMeeting`).
+ *
+ * Steht dieselbe Kennung schon in der Liste, ist das Lied längst übernommen;
+ * ein übrig gebliebenes `hymns.intermediate` zählt dann nicht mehr.
+ */
+export function intermediateHymnsOf(source: ProgramSource | null | undefined): IntermediateHymn[] {
+  const list = source?.intermediateHymns ?? []
+  const legacy = source?.hymns?.intermediate
+  if (!legacy || list.some((hymn) => hymn.id === LEGACY_INTERMEDIATE_ID)) return list
+  return [{ ...legacy, id: LEGACY_INTERMEDIATE_ID }, ...list]
+}
+
+/**
+ * Die Zwischenlieder in der Folge, in der sie gesungen werden.
+ *
+ * Für Listen ohne die Ansprachen – den Ausdruck der Musik, die Sonntage einer
+ * Person. Massgebend ist dieselbe Reihenfolge wie im Ablauf (`programOrder`);
+ * ein Lied, das noch nie verschoben wurde, steht hinter den übrigen, in der
+ * Folge seiner Erfassung.
+ */
+export function intermediateHymnsInOrder(
+  source: ProgramSource | null | undefined,
+): IntermediateHymn[] {
+  const rank = rankOf(source?.programOrder ?? [])
+  return intermediateHymnsOf(source)
+    .map((hymn, natural) => ({
+      hymn,
+      natural,
+      rank: rank.get(programKey('hymn', hymn.id)) ?? Number.MAX_SAFE_INTEGER,
+    }))
+    .sort((a, b) => a.rank - b.rank || a.natural - b.natural)
+    .map((entry) => entry.hymn)
+}
+
+/**
+ * Die drei festen Lieder ohne das Zwischenlied früherer Fassungen.
+ *
+ * Für die Entwürfe der Seiten: Dort steht das alte Zwischenlied bereits in
+ * der Liste (siehe `intermediateHymnsOf`) und soll nicht ein zweites Mal
+ * mitgeschleppt werden.
+ */
+export function fixedHymnsOf(
+  hymns: Partial<Record<HymnSlot, HymnChoice>> | null | undefined,
+): Partial<Record<HymnSlot, HymnChoice>> {
+  const fixed: Partial<Record<HymnSlot, HymnChoice>> = {}
+  for (const slot of HYMN_SLOTS) {
+    const choice = hymns?.[slot]
+    if (choice) fixed[slot] = choice
+  }
+  return fixed
+}
+
+/** Ein Zwischenlied, zu dem noch nichts erfasst ist. */
+export function isBlankHymn(choice: HymnChoice | undefined): boolean {
+  return !choice || (!choice.number && !choice.code?.trim() && !choice.title.trim())
+}
+
+/** Die Stelle jedes Schlüssels in der gespeicherten Reihenfolge – die erste zählt. */
+function rankOf(order: string[]): Map<string, number> {
+  const rank = new Map<string, number>()
+  order.forEach((key, index) => {
+    if (!rank.has(key)) rank.set(key, index)
+  })
+  return rank
 }
 
 export type ProgramEntryKind = 'talk' | 'testimony' | 'hymn' | 'music'
 
 export interface ProgramEntry {
-  /** Stabiler Schlüssel, z. B. «talk:abc123», «slot:2» oder «hymn:intermediate» */
+  /** Stabiler Schlüssel, z. B. «talk:abc123», «slot:2» oder «hymn:xyz» */
   key: string
   kind: ProgramEntryKind
   /** Art des Punktes: «Ansprache», «Schlussansprache», «Zwischenlied» … */
@@ -302,11 +385,12 @@ export function plannedAfterAdding(talks: Talk[], planned: number): number {
  * beiden Ansichten gar nicht auseinanderlaufen. Noch nicht vergebene Plätze
  * stehen als offene Punkte an ihrer Position mit drin.
  *
- * **Reihenfolge von Zwischenlied und Musikeinlagen** steht in `programOrder`;
- * daraus wird gelesen, nach wie vielen Ansprachenplätzen ein Punkt folgt –
- * offene Plätze zählen wie vergebene. Ist dazu nichts hinterlegt, steht er vor
- * der Schlussansprache – das ist der Normalfall: eine Ansprache, das
- * Zwischenlied, die Schlussansprache.
+ * **Reihenfolge von Zwischenliedern und Musikeinlagen** steht in
+ * `programOrder`; daraus wird gelesen, nach wie vielen Ansprachenplätzen ein
+ * Punkt folgt – offene Plätze zählen wie vergebene. Ist dazu nichts
+ * hinterlegt, steht er vor der Schlussansprache – das ist der Normalfall:
+ * eine Ansprache, das Zwischenlied, die Schlussansprache. Ein weiteres
+ * Zwischenlied kommt ohne Zutun hinter das erste.
  */
 export function buildProgram(
   meeting: ProgramSource | null,
@@ -347,22 +431,20 @@ export function buildProgram(
   const last = sequence[sequence.length - 1]
   if (sequence.length > 1 && last.kind === 'talk') last.label = 'Schlussansprache'
 
-  /* --- Zwischenlied und Musikeinlagen -------------------------------- */
+  /* --- Zwischenlieder und Musikeinlagen ------------------------------ */
   const extras: ProgramEntry[] = []
 
-  const intermediate = meeting?.hymns?.intermediate
-  if (intermediate) {
+  intermediateHymnsOf(meeting).forEach((hymn) => {
     // Ein eben erst angelegtes Zwischenlied hat noch keine Nummer. Es gehört
     // trotzdem in den Ablauf – sonst wäre nicht zu sehen, dass es fehlt.
-    const blank = !intermediate.number && !intermediate.title
     extras.push({
-      key: programKey('hymn', 'intermediate'),
+      key: programKey('hymn', hymn.id),
       kind: 'hymn',
-      label: HYMN_SLOT_LABELS.intermediate,
-      title: blank ? '' : hymnTitle(intermediate),
-      incomplete: !intermediate.number,
+      label: INTERMEDIATE_HYMN_LABEL,
+      title: isBlankHymn(hymn) ? '' : hymnTitle(hymn),
+      incomplete: !hymn.number,
     })
-  }
+  })
 
   ;(meeting?.musicalNumbers ?? []).forEach((number) => {
     extras.push({
@@ -378,10 +460,7 @@ export function buildProgram(
 
   /* --- Einfügen ------------------------------------------------------ */
   const order = meeting?.programOrder ?? []
-  const rank = new Map<string, number>()
-  order.forEach((key, index) => {
-    if (!rank.has(key)) rank.set(key, index)
-  })
+  const rank = rankOf(order)
 
   /**
    * Nach wie vielen Ansprachenplätzen steht dieser Punkt?

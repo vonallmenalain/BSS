@@ -3,6 +3,7 @@ import { test } from 'node:test'
 
 import {
   exportRows,
+  hymnLines,
   isMusicCalling,
   musicCandidates,
   musicPersonKey,
@@ -250,6 +251,59 @@ test('trägt zu jedem Sonntag beide Rollen mit', () => {
   )
   assert.equal(rows[0].people.organist?.name, 'Anna Zaugg')
   assert.equal(rows[0].people.chorister?.name, 'Beat Aebi')
+})
+
+test('führt die Lieder in der Folge der Versammlung auf – mit allen Zwischenliedern', () => {
+  const [row] = sundaysOf(
+    [
+      meeting('2026-09-06', {
+        organistId: 'm1',
+        organistName: 'Anna Zaugg',
+        hymns: {
+          opening: { number: 2, title: 'Anfang' },
+          sacrament: { number: 170, title: 'Abendmahl' },
+          closing: { number: 85, title: 'Schluss' },
+        },
+        intermediateHymns: [
+          { id: 'z1', number: 100, code: '100', title: 'Erstes' },
+          { id: 'leer', number: null, code: '', title: '' },
+          { id: 'z2', number: 200, code: '200', title: 'Zweites' },
+        ],
+        // Das zweite wurde vor das erste geschoben.
+        programOrder: ['slot:1', 'hymn:z2', 'slot:2', 'hymn:z1', 'slot:3'],
+      }),
+    ],
+    ['organist:mitglied:m1'],
+  )
+
+  assert.deepEqual(
+    hymnLines(row).map((line) => `${line.label}=${line.choice.number}`),
+    [
+      'Anfangslied=2',
+      'Abendmahlslied=170',
+      // Das angelegte, aber leere zählt nicht mit.
+      '1. Zwischenlied=200',
+      '2. Zwischenlied=100',
+      'Schlusslied=85',
+    ],
+  )
+})
+
+test('liest das eine Zwischenlied früherer Fassungen weiterhin', () => {
+  const [row] = sundaysOf(
+    [
+      meeting('2026-09-06', {
+        organistId: 'm1',
+        organistName: 'Anna Zaugg',
+        hymns: { intermediate: { number: 100, title: 'Alt' } },
+      }),
+    ],
+    ['organist:mitglied:m1'],
+  )
+  assert.deepEqual(
+    hymnLines(row).map((line) => `${line.label}=${line.choice.number}`),
+    ['Zwischenlied=100'],
+  )
 })
 
 /* ------------------------------------------------------------------ */

@@ -2585,20 +2585,34 @@ export const SACRAMENT_KIND_LABELS = Object.fromEntries(
   SACRAMENT_KINDS.map((entry) => [entry.value, entry.label]),
 ) as Record<SacramentKind, string>
 
-/** Die vier festen Liedplätze einer Abendmahlsversammlung. */
-export type HymnSlot = 'opening' | 'sacrament' | 'intermediate' | 'closing'
+/**
+ * Die drei festen Liedplätze einer Abendmahlsversammlung.
+ *
+ * Die Zwischenlieder gehören nicht dazu: Es kann keines geben oder mehrere,
+ * und jedes hat seinen eigenen Platz zwischen den Ansprachen. Sie stehen
+ * deshalb als Liste in `SacramentMeeting.intermediateHymns`.
+ */
+export type HymnSlot = 'opening' | 'sacrament' | 'closing'
 
-export const HYMN_SLOTS: HymnSlot[] = ['opening', 'sacrament', 'intermediate', 'closing']
+export const HYMN_SLOTS: HymnSlot[] = ['opening', 'sacrament', 'closing']
 
 export const HYMN_SLOT_LABELS: Record<HymnSlot, string> = {
   opening: 'Anfangslied',
   sacrament: 'Abendmahlslied',
-  intermediate: 'Zwischenlied',
   closing: 'Schlusslied',
 }
 
-/** Das Zwischenlied ist optional – die übrigen drei gehören zu jeder Versammlung. */
-export const OPTIONAL_HYMN_SLOTS: HymnSlot[] = ['intermediate']
+/** Bezeichnung eines Zwischenliedes – im Ablauf wie unter «Musik». */
+export const INTERMEDIATE_HYMN_LABEL = 'Zwischenlied'
+
+/**
+ * Kennung des einen Zwischenliedes aus früheren Fassungen.
+ *
+ * Damals stand es als `hymns.intermediate` am Sonntag, im Ablauf unter dem
+ * Schlüssel «hymn:intermediate». Wird es in die Liste übernommen, behält es
+ * diese Kennung – so bleibt sein Platz zwischen den Ansprachen derselbe.
+ */
+export const LEGACY_INTERMEDIATE_ID = 'intermediate'
 
 export interface HymnChoice {
   /** Liednummer; `null`, solange nichts festgelegt ist */
@@ -2616,6 +2630,27 @@ export interface HymnChoice {
    * wenn die Liste später ersetzt wird.
    */
   title: string
+}
+
+/**
+ * Ein Zwischenlied – ein Gemeindelied zwischen den Ansprachen.
+ *
+ * Wie die Musikeinlage mit eigener Kennung: Im Ablauf steht es unter
+ * «hymn:‹id›», und daran hängt sein Platz (siehe `programOrder`).
+ */
+export interface IntermediateHymn extends HymnChoice {
+  id: string
+}
+
+/**
+ * Die Lieder eines Sonntags, wie sie gespeichert sind.
+ *
+ * `intermediate` ist Altbestand: das eine Zwischenlied früherer Fassungen.
+ * Gelesen wird es weiterhin (siehe `intermediateHymnsOf` in `lib/program`),
+ * beim nächsten Speichern wandert es in `intermediateHymns`.
+ */
+export type MeetingHymns = Partial<Record<HymnSlot, HymnChoice>> & {
+  intermediate?: HymnChoice
 }
 
 export interface MusicalNumber {
@@ -2888,7 +2923,15 @@ export interface SacramentMeeting extends WithId {
   /** Der ausgeschriebene Name – wie `organistName`, aus denselben Gründen. */
   choristerName?: string | null
 
-  hymns: Partial<Record<HymnSlot, HymnChoice>>
+  hymns: MeetingHymns
+  /**
+   * Die Zwischenlieder – keines, eines oder mehrere.
+   *
+   * Ihre Folge hier ist die Folge, in der sie erfasst wurden; wo jedes im
+   * Ablauf steht, sagt `programOrder`. Fehlt das Feld, gilt ein allfälliges
+   * `hymns.intermediate` als einziges Zwischenlied.
+   */
+  intermediateHymns?: IntermediateHymn[]
   musicalNumbers: MusicalNumber[]
   announcements: AnnouncementEntry[]
   business: BusinessEntry[]
@@ -2896,8 +2939,9 @@ export interface SacramentMeeting extends WithId {
   /**
    * Reihenfolge im Teil «Botschaften und Musik».
    * Einträge sind Schlüssel wie «talk:abc123», «music:xyz» oder
-   * «hymn:intermediate». Was fehlt, wird hinten angehängt – so überlebt die
-   * Reihenfolge das Löschen und Hinzufügen einzelner Punkte.
+   * «hymn:xyz» für ein Zwischenlied. Was fehlt, steht vor der
+   * Schlussansprache – so überlebt die Reihenfolge das Löschen und
+   * Hinzufügen einzelner Punkte.
    */
   programOrder: string[]
 

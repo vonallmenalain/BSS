@@ -557,9 +557,16 @@ service cloud.firestore {
      * Gelesen wird es von jeder Assistenz: Alle drei Bereiche brauchen die
      * Auskunft, was an diesem Sonntag stattfindet, und die Lieder stehen
      * ohnehin darin. Geschrieben wird feldweise – «Musik» rührt die Lieder,
-     * die Musikeinlagen und den Organisten an, «Ansprachen» die Angaben zum
-     * Programm. `announcements`, `business`, `notes`, der Vorsitz und die
-     * Begrüssungen stehen im selben Dokument und bleiben unangetastet.
+     * die Zwischenlieder, die Musikeinlagen und den Organisten an,
+     * «Ansprachen» die Angaben zum Programm. `announcements`, `business`,
+     * `notes`, der Vorsitz und die Begrüssungen stehen im selben Dokument
+     * und bleiben unangetastet.
+     *
+     * Zur Musik gehört auch `programOrder`: Darin steht, wo Zwischenlieder
+     * und Musikeinlagen zwischen den Ansprachen gesungen werden. An den
+     * Ansprachen selbst ändert das Feld nichts – ihre Folge ist ihre
+     * Position (`slot`) in `talks`, und die bleibt der Assistenz «Ansprachen»
+     * und dem Vollzugriff vorbehalten.
      *
      * Organist und Dirigent gehören zur Musik: Beide tragen die Lieder der
      * Versammlung, und wer die Lieder aussucht, teilt sie ein. `…Id`
@@ -577,7 +584,7 @@ service cloud.firestore {
 
       allow create, update: if (assistantWrites(['music'])
           && touchedKeys().hasOnly([
-               'hymns', 'musicalNumbers',
+               'hymns', 'intermediateHymns', 'musicalNumbers', 'programOrder',
                'organistId', 'organistName', 'choristerId', 'choristerName',
                'date', 'updatedAt'
              ]))
