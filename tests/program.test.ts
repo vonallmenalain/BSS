@@ -4,6 +4,9 @@ import { test } from 'node:test'
 import {
   buildProgram,
   countOpenPositions,
+  fixedHymnsOf,
+  intermediateHymnsInOrder,
+  intermediateHymnsOf,
   nextOpenPosition,
   nextTalkSlot,
   nextTalkStatus,
@@ -279,6 +282,143 @@ test('ein frisch angelegtes Zwischenlied erscheint als offener Punkt', () => {
   assert.ok(intermediate)
   assert.equal(intermediate.title, '')
   assert.equal(intermediate.incomplete, true)
+})
+
+/* ------------------------------------------------------------------ */
+/* Mehrere Zwischenlieder                                              */
+/* ------------------------------------------------------------------ */
+
+const intermediate = (id: string, number: number | null, title: string) => ({
+  id,
+  number,
+  code: number == null ? '' : String(number),
+  title,
+})
+
+test('ein zweites Zwischenlied kommt hinter das erste, vor die Schlussansprache', () => {
+  const talks = [talk('a', 1, 'Anna'), talk('b', 2, 'Bea'), talk('c', 3, 'Carl')]
+  const source: ProgramSource = {
+    intermediateHymns: [intermediate('z1', 100, 'Eins'), intermediate('z2', 200, 'Zwei')],
+    musicalNumbers: [],
+    programOrder: [],
+  }
+  assert.deepEqual(shape(source, talks, 3), [
+    'Ansprache:Anna',
+    'Ansprache:Bea',
+    'Zwischenlied:100 – Eins',
+    'Zwischenlied:200 – Zwei',
+    'Schlussansprache:Carl',
+  ])
+})
+
+test('Zwischenlieder lassen sich einzeln zwischen die Ansprachen schieben', () => {
+  const talks = [talk('a', 1, 'Anna'), talk('b', 2, 'Bea'), talk('c', 3, 'Carl')]
+  const source: ProgramSource = {
+    intermediateHymns: [intermediate('z1', 100, 'Eins'), intermediate('z2', 200, 'Zwei')],
+    musicalNumbers: [],
+    programOrder: [],
+  }
+
+  // Das erste Zwischenlied eine Stelle nach oben – über Bea hinweg.
+  const start = buildProgram(source, talks, hymnTitle, 3).map((entry) => entry.key)
+  const index = start.indexOf('hymn:z1')
+  const next = [...start]
+  ;[next[index - 1], next[index]] = [next[index], next[index - 1]]
+  const applied = apply(source, talks, next)
+
+  assert.deepEqual(shape(applied.source, applied.talks, 3), [
+    'Ansprache:Anna',
+    'Zwischenlied:100 – Eins',
+    'Ansprache:Bea',
+    'Zwischenlied:200 – Zwei',
+    'Schlussansprache:Carl',
+  ])
+  // Nur die Musik ist gewandert – die Ansprachen stehen, wo sie standen.
+  assert.deepEqual(planProgramOrder(next, talks).slots, [])
+})
+
+test('ein Zwischenlied lässt sich auch hinter die Schlussansprache schieben', () => {
+  const talks = [talk('a', 1, 'Anna'), talk('b', 2, 'Bea')]
+  const source: ProgramSource = {
+    intermediateHymns: [intermediate('z1', 100, 'Eins'), intermediate('z2', 200, 'Zwei')],
+    musicalNumbers: [{ id: 'm1', title: 'Chor' }],
+    programOrder: [],
+  }
+  const applied = apply(source, talks, ['hymn:z2', 'talk:a', 'music:m1', 'talk:b', 'hymn:z1'])
+  assert.deepEqual(shape(applied.source, applied.talks, 2), [
+    'Zwischenlied:200 – Zwei',
+    'Ansprache:Anna',
+    'Musikeinlage:Chor',
+    'Schlussansprache:Bea',
+    'Zwischenlied:100 – Eins',
+  ])
+})
+
+test('das Zwischenlied früherer Fassungen steht vorne in der Liste – mit seinem Platz', () => {
+  const talks = [talk('a', 1, 'Anna'), talk('b', 2, 'Bea'), talk('c', 3, 'Carl')]
+  const source: ProgramSource = {
+    hymns: { intermediate: hymn(100, 'Alt') },
+    intermediateHymns: [intermediate('z2', 200, 'Neu')],
+    musicalNumbers: [],
+    // Der alte Schlüssel stand nach der ersten Ansprache.
+    programOrder: ['talk:a', 'hymn:intermediate', 'talk:b', 'talk:c'],
+  }
+
+  assert.deepEqual(
+    intermediateHymnsOf(source).map((entry) => entry.id),
+    ['intermediate', 'z2'],
+  )
+  assert.deepEqual(shape(source, talks, 3), [
+    'Ansprache:Anna',
+    'Zwischenlied:100 – Alt',
+    'Ansprache:Bea',
+    'Zwischenlied:200 – Neu',
+    'Schlussansprache:Carl',
+  ])
+})
+
+test('ein schon übernommenes altes Zwischenlied zählt nicht doppelt', () => {
+  const source: ProgramSource = {
+    hymns: { intermediate: hymn(100, 'Alt') },
+    intermediateHymns: [intermediate('z2', 200, 'Neu'), intermediate('intermediate', 300, 'Neu')],
+  }
+  assert.deepEqual(
+    intermediateHymnsOf(source).map((entry) => `${entry.id}=${entry.number}`),
+    ['z2=200', 'intermediate=300'],
+  )
+})
+
+test('ohne Liste und ohne Altbestand gibt es kein Zwischenlied', () => {
+  assert.deepEqual(intermediateHymnsOf(null), [])
+  assert.deepEqual(intermediateHymnsOf({ hymns: {} }), [])
+})
+
+test('die Zwischenlieder stehen für den Ausdruck in der Folge des Ablaufs', () => {
+  const source: ProgramSource = {
+    intermediateHymns: [
+      intermediate('z1', 100, 'Eins'),
+      intermediate('z2', 200, 'Zwei'),
+      intermediate('z3', 300, 'Drei'),
+    ],
+    programOrder: ['talk:a', 'hymn:z2', 'talk:b', 'hymn:z1'],
+  }
+  // z3 wurde nie verschoben – es steht hinter den übrigen.
+  assert.deepEqual(
+    intermediateHymnsInOrder(source).map((entry) => entry.id),
+    ['z2', 'z1', 'z3'],
+  )
+})
+
+test('die festen Lieder lassen das alte Zwischenlied weg', () => {
+  assert.deepEqual(
+    fixedHymnsOf({
+      opening: hymn(1, 'A'),
+      intermediate: hymn(2, 'Z'),
+      closing: hymn(3, 'S'),
+    } as never),
+    { opening: hymn(1, 'A'), closing: hymn(3, 'S') },
+  )
+  assert.deepEqual(fixedHymnsOf(undefined), {})
 })
 
 test('der nächste Programmplatz füllt zuerst die Lücke', () => {

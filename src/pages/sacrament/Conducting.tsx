@@ -52,12 +52,15 @@ import {
   addTalkSlot,
   buildProgram,
   emptySacramentMeeting,
+  fixedHymnsOf,
   insertTalk,
+  intermediateHymnsOf,
   moveInList,
   newAnnouncement,
   businessLabel,
   isBusinessEmpty,
   newBusinessEntry,
+  newIntermediateHymn,
   newMusicalNumber,
   removeTalkEntry,
   removeTalkSlot,
@@ -72,6 +75,7 @@ import {
 import {
   BUSINESS_TYPE_LABELS,
   HYMN_SLOT_LABELS,
+  INTERMEDIATE_HYMN_LABEL,
   isTalkPlaceholder,
   PRAYER_SLOT_LABELS,
   TALK_KIND_LABELS,
@@ -79,6 +83,7 @@ import {
   type BusinessEntry,
   type HymnChoice,
   type HymnSlot,
+  type IntermediateHymn,
   type Member,
   type MusicalNumber,
   type PrayerSlot,
@@ -107,8 +112,13 @@ interface MeetingDraft {
   announcementOrder: string[]
   business: BusinessEntry[]
   hymns: Partial<Record<HymnSlot, HymnChoice>>
+  /** Die Zwischenlieder – das eine aus früheren Fassungen steht schon darin */
+  intermediateHymns: IntermediateHymn[]
   musicalNumbers: MusicalNumber[]
 }
+
+/** Ein angelegtes Zwischenlied, dessen Felder gerade leer sind. */
+const BLANK_HYMN: HymnChoice = { number: null, code: '', title: '' }
 
 interface StepDef {
   key: string
@@ -390,7 +400,8 @@ export function Conducting() {
       announcements: meeting?.announcements ?? [],
       announcementOrder: meeting?.announcementOrder ?? [],
       business: meeting?.business ?? [],
-      hymns: meeting?.hymns ?? {},
+      hymns: fixedHymnsOf(meeting?.hymns),
+      intermediateHymns: intermediateHymnsOf(meeting),
       musicalNumbers: meeting?.musicalNumbers ?? [],
     }),
     [meeting],
@@ -410,6 +421,7 @@ export function Conducting() {
         announcementOrder: value.announcementOrder,
         business: value.business,
         hymns: value.hymns,
+        intermediateHymns: value.intermediateHymns,
         musicalNumbers: value.musicalNumbers,
       }),
     { onError: () => toast.error('Speichern fehlgeschlagen.') },
@@ -434,6 +446,19 @@ export function Conducting() {
     else delete hymns[slot]
     change({ hymns })
   }
+
+  /*
+   * Ein geleertes Feld entfernt das Zwischenlied nicht – wer die Nummer
+   * löscht, um eine andere einzutippen, behält die Zeile. Weg ist es über
+   * «Zwischenlied entfernen».
+   */
+  const setIntermediate = (hymn: IntermediateHymn, choice: HymnChoice | undefined) =>
+    change({
+      intermediateHymns: replaceInList(current.intermediateHymns, {
+        ...(choice ?? BLANK_HYMN),
+        id: hymn.id,
+      }),
+    })
 
   /* ---------------- Programm ----------------------------------------- */
 
@@ -578,6 +603,9 @@ export function Conducting() {
 
   const musicalNumberOf = (key: string) =>
     current.musicalNumbers.find((number) => key === `music:${number.id}`)
+
+  const intermediateOf = (key: string) =>
+    current.intermediateHymns.find((hymn) => key === `hymn:${hymn.id}`)
 
   const talkOf = (talkId: string | undefined) =>
     talkId ? sundayTalks.find((talk) => talk.id === talkId) : undefined
@@ -735,6 +763,7 @@ export function Conducting() {
   const middle: StepDef[] = program.map((entry, index) => {
     const talk = talkOf(entry.talkId)
     const number = musicalNumberOf(entry.key)
+    const hymn = intermediateOf(entry.key)
     const performers = [
       number?.memberIds
         .map((id) => {
@@ -825,14 +854,28 @@ export function Conducting() {
                     </button>
                   )}
                 </>
-              ) : entry.kind === 'hymn' ? (
-                <HymnField
-                  label={HYMN_SLOT_LABELS.intermediate}
-                  value={current.hymns.intermediate}
-                  onChange={(next) => setHymn('intermediate', next)}
-                  optional
-                  hint="Freiwillig – wird zwischen den Ansprachen gesungen."
-                />
+              ) : entry.kind === 'hymn' && hymn ? (
+                <>
+                  <HymnField
+                    label={INTERMEDIATE_HYMN_LABEL}
+                    value={hymn}
+                    onChange={(next) => setIntermediate(hymn, next)}
+                  />
+                  <button
+                    type="button"
+                    className="btn-ghost btn-sm text-rose-600 dark:text-rose-400"
+                    onClick={() => {
+                      const before = current.intermediateHymns
+                      change({ intermediateHymns: before.filter((h) => h.id !== hymn.id) })
+                      toast.undo('Zwischenlied entfernt.', () =>
+                        change({ intermediateHymns: before }),
+                      )
+                    }}
+                  >
+                    <Trash2 className="size-3.5" aria-hidden />
+                    Zwischenlied entfernen
+                  </button>
+                </>
               ) : entry.kind === 'music' && number ? (
                 <MusicalNumberEditor
                   entry={number}
@@ -1190,16 +1233,21 @@ export function Conducting() {
                     <Plus className="size-3.5" aria-hidden />
                     Ansprache
                   </button>
-                  {!current.hymns.intermediate && (
-                    <button
-                      type="button"
-                      className="btn-secondary btn-sm"
-                      onClick={() => setHymn('intermediate', { number: null, code: '', title: '' })}
-                    >
-                      <Plus className="size-3.5" aria-hidden />
-                      Zwischenlied
-                    </button>
-                  )}
+                  {/* Immer da: Ein Sonntag kann mehrere Zwischenlieder
+                      haben – jedes neue kommt vor die Schlussansprache und
+                      lässt sich von dort weiterschieben. */}
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    onClick={() =>
+                      change({
+                        intermediateHymns: [...current.intermediateHymns, newIntermediateHymn()],
+                      })
+                    }
+                  >
+                    <Plus className="size-3.5" aria-hidden />
+                    Zwischenlied
+                  </button>
                   <button
                     type="button"
                     className="btn-secondary btn-sm"

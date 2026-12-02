@@ -822,6 +822,16 @@
     color: #777;
   }
 
+  /* Mehrere Zwischenlieder in einer Zelle – jedes ein eigener Block, mit
+     etwas Luft dazwischen, damit Nummer und Titel beieinanderbleiben. */
+  .export-table .stack {
+    display: block;
+  }
+
+  .export-table .stack + .stack {
+    margin-top: 1.2mm;
+  }
+
   .export-foot {
     margin-top: 4mm;
     font-size: 7.5pt;

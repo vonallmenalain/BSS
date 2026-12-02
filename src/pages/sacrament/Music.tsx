@@ -1,19 +1,21 @@
 import { useCallback, useId, useMemo, useState, type ReactNode } from 'react'
-import { CalendarRange, FileDown, Music2, Plus, Trash2 } from 'lucide-react'
+import { CalendarRange, FileDown, Mic, Music2, Plus } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useData } from '@/contexts/DataContext'
 import { useToast } from '@/contexts/ToastContext'
-import { useAllSacramentMeetings } from '@/hooks/useFirestore'
+import { useAllSacramentMeetings, useTalks } from '@/hooks/useFirestore'
 import { useUrlState } from '@/hooks/useUrlState'
 import { MemberPicker } from '@/components/ui/Pickers'
 import { HymnField } from '@/components/sacrament/HymnField'
 import { MusicExportDialog } from '@/components/sacrament/MusicExport'
 import { MusicPersonField } from '@/components/sacrament/MusicPersonField'
+import { ReorderControls, useReorder, type ReorderRow } from '@/components/sacrament/Reorder'
 import { ConflictNotice, SectionHeader, useSacrament } from '@/components/sacrament/SacramentLayout'
 import { SundayProgramBadge } from '@/components/sacrament/SundayProgram'
 import { useAutoDraft } from '@/components/sacrament/useDraft'
 import { formatDateLong } from '@/lib/dates'
 import {
+  hymnLines,
   MUSIC_ROLE_LABELS,
   MUSIC_ROLE_PLURAL,
   MUSIC_ROLE_VERB,
@@ -24,29 +26,52 @@ import {
 } from '@/lib/musicRoles'
 import { cn } from '@/lib/utils'
 import { sundayProgram } from '@/lib/sunday'
-import { newMusicalNumber, replaceInList, saveSacramentMeeting } from '@/services/sacrament'
+import { formatHymn } from '@/services/hymns'
+import {
+  buildProgram,
+  fixedHymnsOf,
+  intermediateHymnsOf,
+  newIntermediateHymn,
+  newMusicalNumber,
+  plannedTalksFor,
+  replaceInList,
+  saveProgramPlacement,
+  saveSacramentMeeting,
+  talksForDate,
+  type ProgramEntry,
+} from '@/services/sacrament'
 import {
   HYMN_SLOTS,
   HYMN_SLOT_LABELS,
+  INTERMEDIATE_HYMN_LABEL,
   type HymnChoice,
   type HymnSlot,
+  type IntermediateHymn,
   type MusicalNumber,
 } from '@/lib/types'
 
 interface MusicDraft {
+  /** Die drei festen Lieder: Anfang, Abendmahl, Schluss */
   hymns: Partial<Record<HymnSlot, HymnChoice>>
+  /** Die Zwischenlieder – keines, eines oder mehrere */
+  intermediates: IntermediateHymn[]
   numbers: MusicalNumber[]
 }
+
+/** Ein angelegtes Zwischenlied, dessen Felder gerade leer sind. */
+const BLANK_HYMN: HymnChoice = { number: null, code: '', title: '' }
 
 /**
  * Musik einer Abendmahlsversammlung.
  *
  * Zuoberst stehen die beiden, die sie tragen: **ein** Organist und **ein**
  * Dirigent je Sonntag, beide für die ganze Versammlung. Darunter die drei
- * Lieder, die immer dazugehören (Anfang, Abendmahl, Schluss), das
- * freiwillige Zwischenlied und die Musikeinlagen – mit den Mitgliedern, die
- * vortragen. Die Reihenfolge von Zwischenlied und Musikeinlagen zwischen den
- * Ansprachen wird unter «Leitung» festgelegt.
+ * Lieder, die immer dazugehören (Anfang, Abendmahl, Schluss), und der Teil
+ * **zwischen den Ansprachen**: beliebig viele Zwischenlieder und
+ * Musikeinlagen, mit den Mitgliedern, die vortragen. Dort stehen sie in der
+ * Folge der Versammlung, die Ansprachen dazwischen – und lassen sich mit den
+ * Pfeilen oder durch Ziehen an ihren Platz schieben. Dieselbe Reihenfolge
+ * zeigt «Leitung».
  *
  * Über allem liegt ein Filter: Wer eine Person wählt, sieht statt des einen
  * Sonntags deren sämtliche Sonntage mit den Liedern – die Antwort auf «wann
@@ -58,9 +83,10 @@ interface MusicDraft {
  */
 export function Music() {
   const { date, setDate, meeting } = useSacrament()
-  const { canEditSacramentArea } = useAuth()
-  const { membersById } = useData()
+  const { canEditSacramentArea, canSeeSacramentArea } = useAuth()
+  const { membersById, settings } = useData()
   const { data: meetings } = useAllSacramentMeetings()
+  const { data: talks } = useTalks(400)
   const toast = useToast()
   const filterId = useId()
 
@@ -78,16 +104,26 @@ export function Music() {
   const readOnly = !canEditSacramentArea('music')
 
   /*
-   * Geschrieben wird, was dasteht – auch die eben angelegte, noch leere
-   * Musikeinlage. Sie beim Speichern wegzulassen hiesse, sie eine Sekunde
-   * nach dem Anlegen wieder verschwinden zu lassen.
+   * Geschrieben wird, was dasteht – auch das eben angelegte, noch leere
+   * Zwischenlied und die leere Musikeinlage. Sie beim Speichern wegzulassen
+   * hiesse, sie eine Sekunde nach dem Anlegen wieder verschwinden zu lassen.
+   *
+   * Das eine Zwischenlied früherer Fassungen steht bereits in der Liste
+   * (siehe `intermediateHymnsOf`); mit dem ersten Speichern wandert es
+   * dorthin, und an seinem Platz im Ablauf ändert sich nichts.
    */
   const draft = useAutoDraft<MusicDraft>(
     {
-      hymns: meeting?.hymns ?? {},
+      hymns: fixedHymnsOf(meeting?.hymns),
+      intermediates: intermediateHymnsOf(meeting),
       numbers: meeting?.musicalNumbers ?? [],
     },
-    (value) => saveSacramentMeeting(date, { hymns: value.hymns, musicalNumbers: value.numbers }),
+    (value) =>
+      saveSacramentMeeting(date, {
+        hymns: value.hymns,
+        intermediateHymns: value.intermediates,
+        musicalNumbers: value.numbers,
+      }),
     { onError: () => toast.error('Speichern fehlgeschlagen.') },
   )
 
@@ -126,6 +162,17 @@ export function Music() {
   const changeNumbers = (next: MusicalNumber[]) => draft.set({ ...current, numbers: next })
 
   /*
+   * Ein geleertes Feld entfernt das Zwischenlied nicht: Wer die Nummer
+   * löscht, um eine andere einzutippen, soll die Zeile behalten. Weg ist es
+   * über den Papierkorb.
+   */
+  const changeIntermediate = (hymn: IntermediateHymn, next: HymnChoice | undefined) =>
+    draft.set({
+      ...current,
+      intermediates: replaceInList(current.intermediates, { ...(next ?? BLANK_HYMN), id: hymn.id }),
+    })
+
+  /*
    * Löschen ohne Rückfrage, aber mit Reue: «Rückgängig» in der Meldung stellt
    * den Stand von unmittelbar vor dem Löschen wieder her.
    */
@@ -134,6 +181,70 @@ export function Music() {
     changeNumbers(current.numbers.filter((n) => n.id !== entry.id))
     toast.undo('Musikeinlage entfernt.', () => draft.set(before))
   }
+
+  const removeIntermediate = (hymn: IntermediateHymn) => {
+    const before = current
+    draft.set({ ...current, intermediates: current.intermediates.filter((h) => h.id !== hymn.id) })
+    toast.undo('Zwischenlied entfernt.', () => draft.set(before))
+  }
+
+  /* ---------------- Zwischen den Ansprachen ------------------------- */
+
+  /*
+   * Die Ansprachen stehen hier nur als Wegmarken: Zwischen ihnen wird
+   * geschoben, sie selbst bleiben, wo sie sind – geordnet werden sie unter
+   * «Ansprachen» und «Leitung». Wer die Ansprachen nicht sehen darf, sieht
+   * ihre Plätze trotzdem, nur ohne Namen.
+   */
+  const canSeeTalks = canSeeSacramentArea('talks')
+  const sundayTalks = useMemo(
+    () => (canSeeTalks ? talksForDate(talks, date) : []),
+    [canSeeTalks, talks, date],
+  )
+  const planned = plannedTalksFor(date, meeting, settings.talksPerSunday)
+  const programOrder = meeting?.programOrder
+
+  /** Derselbe Ablauf wie unter «Leitung» – mit dem, was hier gerade erfasst wird. */
+  const program = useMemo(
+    () =>
+      buildProgram(
+        {
+          intermediateHymns: current.intermediates,
+          musicalNumbers: current.numbers,
+          programOrder: programOrder ?? [],
+        },
+        sundayTalks,
+        formatHymn,
+        planned,
+      ),
+    [current.intermediates, current.numbers, programOrder, sundayTalks, planned],
+  )
+
+  const hasExtras = program.some((entry) => entry.kind === 'hymn' || entry.kind === 'music')
+
+  /*
+   * Geschoben wird sofort geschrieben und nicht erst mit dem Entwurf – wie
+   * unter «Leitung». Die Reihenfolge ist ein eigenes Feld; ein Entwurf
+   * darüber käme jedem Verschieben auf dem anderen Gerät in die Quere.
+   */
+  const reorder = useReorder(
+    program,
+    (entry) => entry.key,
+    (next) => {
+      void saveProgramPlacement(
+        date,
+        next.map((entry) => entry.key),
+        sundayTalks,
+      ).catch((error: unknown) => {
+        console.error(error)
+        toast.error('Reihenfolge konnte nicht gespeichert werden.')
+      })
+    },
+  )
+
+  const intermediateById = new Map(current.intermediates.map((hymn) => [hymn.id, hymn]))
+  const numberById = new Map(current.numbers.map((entry) => [entry.id, entry]))
+  const hymnCount = program.filter((entry) => entry.kind === 'hymn').length
 
   /**
    * Einen Sonntag aus der gefilterten Liste öffnen – und den Filter lösen.
@@ -223,116 +334,138 @@ export function Music() {
                 label={HYMN_SLOT_LABELS[slot]}
                 value={current.hymns[slot]}
                 onChange={(next) => setHymn(slot, next)}
-                optional={slot === 'intermediate'}
                 readOnly={readOnly}
                 hint={
                   slot === 'sacrament'
                     ? 'Das Abendmahlslied handelt vom Erlöser und seinem Opfer.'
-                    : slot === 'intermediate'
-                      ? 'Freiwillig – wird zwischen den Ansprachen gesungen.'
-                      : undefined
+                    : undefined
                 }
               />
             ))}
           </section>
 
           <section className="card p-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold">Musikeinlagen</h3>
-                <p className="hint">
-                  Chor, Solo oder Instrumentalstück statt eines Gemeindeliedes.
-                </p>
-              </div>
-              {!readOnly && (
+            <div className="mb-3">
+              <h3 className="text-sm font-semibold">Zwischen den Ansprachen</h3>
+              <p className="hint">
+                {readOnly
+                  ? 'Zwischenlieder und Musikeinlagen in der Folge der Versammlung.'
+                  : 'Zwischenlieder und Musikeinlagen – mit den Pfeilen oder durch Ziehen an ihren Platz zwischen den Ansprachen schieben.'}
+              </p>
+            </div>
+
+            {!hasExtras ? (
+              <p className="flex items-center gap-2 py-3 text-sm text-slate-500 dark:text-slate-400">
+                <Music2 className="size-4" aria-hidden />
+                Kein Zwischenlied und keine Musikeinlage vorgesehen.
+              </p>
+            ) : (
+              <ol className="space-y-2">
+                {program.map((entry, index) => {
+                  const { dragProps, dragging, dropTarget } = reorder.row(entry.key)
+                  const id = entry.key.slice(entry.key.indexOf(':') + 1)
+                  const hymn = entry.kind === 'hymn' ? intermediateById.get(id) : undefined
+                  const number = entry.kind === 'music' ? numberById.get(id) : undefined
+
+                  /* Eine Ansprache: Wegmarke, nicht verschiebbar – aber ein
+                     Ziel zum Ablegen. */
+                  if (!hymn && !number) {
+                    return (
+                      <TalkMarker
+                        key={entry.key}
+                        entry={entry}
+                        showName={canSeeTalks}
+                        dragProps={readOnly ? undefined : dragProps}
+                        dropTarget={dropTarget}
+                      />
+                    )
+                  }
+
+                  const hymnIndex = program
+                    .slice(0, index + 1)
+                    .filter((item) => item.kind === 'hymn').length
+                  const label = hymn
+                    ? hymnCount > 1
+                      ? `${hymnIndex}. ${INTERMEDIATE_HYMN_LABEL}`
+                      : INTERMEDIATE_HYMN_LABEL
+                    : 'Musikeinlage'
+
+                  return (
+                    <li
+                      key={entry.key}
+                      {...(readOnly ? {} : dragProps)}
+                      className={cn(
+                        'flex items-start gap-2 rounded-lg transition',
+                        dragging && 'opacity-40',
+                        dropTarget && 'outline-brand-500 outline-2 outline-offset-2 outline-dashed',
+                      )}
+                    >
+                      {!readOnly && (
+                        <ReorderControls
+                          label={label}
+                          first={index === 0}
+                          last={index === program.length - 1}
+                          onMove={(delta) => reorder.move(index, delta)}
+                          onGrab={() => reorder.grab(entry.key)}
+                          onRemove={() =>
+                            hymn ? removeIntermediate(hymn) : number && removeNumber(number)
+                          }
+                          removeLabel={`${label} entfernen`}
+                        />
+                      )}
+
+                      <div className="min-w-0 flex-1">
+                        {hymn ? (
+                          <HymnField
+                            label={label}
+                            value={hymn}
+                            onChange={(next) => changeIntermediate(hymn, next)}
+                            readOnly={readOnly}
+                          />
+                        ) : (
+                          number && (
+                            <MusicalNumberFields
+                              entry={number}
+                              label={label}
+                              readOnly={readOnly}
+                              onChange={(next) =>
+                                changeNumbers(replaceInList(current.numbers, next))
+                              }
+                            />
+                          )
+                        )}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ol>
+            )}
+
+            {!readOnly && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() =>
+                    draft.set({
+                      ...current,
+                      intermediates: [...current.intermediates, newIntermediateHymn()],
+                    })
+                  }
+                >
+                  <Plus className="size-3.5" aria-hidden />
+                  Zwischenlied
+                </button>
                 <button
                   type="button"
                   className="btn-secondary btn-sm"
                   onClick={() => changeNumbers([...current.numbers, newMusicalNumber()])}
+                  title="Chor, Solo oder Instrumentalstück statt eines Gemeindeliedes"
                 >
                   <Plus className="size-3.5" aria-hidden />
                   Musikeinlage
                 </button>
-              )}
-            </div>
-
-            {current.numbers.length === 0 ? (
-              <p className="flex items-center gap-2 py-3 text-sm text-slate-500 dark:text-slate-400">
-                <Music2 className="size-4" aria-hidden />
-                Keine Musikeinlage vorgesehen.
-              </p>
-            ) : (
-              <ul className="divide-list">
-                {current.numbers.map((entry, index) => (
-                  <li key={entry.id} className="space-y-2 py-3 first:pt-0">
-                    <div className="flex items-start gap-2">
-                      {readOnly ? (
-                        <p className="flex-1 text-sm font-medium">
-                          {entry.title || <span className="text-slate-400">Ohne Titel</span>}
-                        </p>
-                      ) : (
-                        <>
-                          <input
-                            className="input"
-                            value={entry.title}
-                            onChange={(event) =>
-                              changeNumbers(
-                                replaceInList(current.numbers, {
-                                  ...entry,
-                                  title: event.target.value,
-                                }),
-                              )
-                            }
-                            placeholder="Titel des Stücks"
-                            aria-label={`Titel der Musikeinlage ${index + 1}`}
-                          />
-                          <button
-                            type="button"
-                            className="btn-ghost shrink-0 p-2 text-rose-600 dark:text-rose-400"
-                            onClick={() => removeNumber(entry)}
-                            aria-label="Musikeinlage entfernen"
-                          >
-                            <Trash2 className="size-4" aria-hidden />
-                          </button>
-                        </>
-                      )}
-                    </div>
-
-                    <MemberPicker
-                      value={entry.memberIds}
-                      onChange={(next) =>
-                        changeNumbers(replaceInList(current.numbers, { ...entry, memberIds: next }))
-                      }
-                      label="Wer trägt vor?"
-                      placeholder="Mitglied suchen …"
-                      readOnly={readOnly}
-                    />
-
-                    {readOnly ? (
-                      entry.performers && (
-                        <p className="text-sm text-slate-600 dark:text-slate-300">
-                          {entry.performers}
-                        </p>
-                      )
-                    ) : (
-                      <input
-                        className="input text-sm"
-                        value={entry.performers ?? ''}
-                        onChange={(event) =>
-                          changeNumbers(
-                            replaceInList(current.numbers, {
-                              ...entry,
-                              performers: event.target.value,
-                            }),
-                          )
-                        }
-                        placeholder="Weitere Mitwirkende"
-                        aria-label={`Weitere Mitwirkende der Musikeinlage ${index + 1}`}
-                      />
-                    )}
-                  </li>
-                ))}
-              </ul>
+              </div>
             )}
           </section>
 
@@ -354,6 +487,116 @@ export function Music() {
         preselect={chosen?.key ?? ''}
       />
     </>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Zwischen den Ansprachen                                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Eine Ansprache im Ablauf – als Wegmarke zwischen der Musik.
+ *
+ * Verschieben lässt sie sich hier nicht, aber auf ihr ablegen: Wer ein
+ * Zwischenlied von oben auf sie zieht, landet dahinter, wer von unten
+ * zieht, davor (siehe `useReorder`). Ein noch offener Platz steht in Orange
+ * da – sofern die Ansprachen überhaupt gesehen werden dürfen; sonst bleibt
+ * es bei der Art des Platzes.
+ */
+function TalkMarker({
+  entry,
+  showName,
+  dragProps,
+  dropTarget,
+}: {
+  entry: ProgramEntry
+  showName: boolean
+  dragProps?: ReorderRow['dragProps']
+  dropTarget: boolean
+}) {
+  return (
+    <li
+      {...dragProps}
+      className={cn(
+        'flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800/60',
+        dropTarget && 'outline-brand-500 outline-2 outline-offset-2 outline-dashed',
+      )}
+    >
+      <Mic className="size-4 shrink-0 text-slate-400" aria-hidden />
+      <span className="shrink-0 text-slate-500 dark:text-slate-400">{entry.label}</span>
+      {showName && (
+        <span
+          className={cn(
+            'min-w-0 truncate font-medium',
+            !entry.title && 'text-amber-600 dark:text-amber-400',
+          )}
+        >
+          {entry.title || 'noch offen'}
+        </span>
+      )}
+    </li>
+  )
+}
+
+/** Titel und Mitwirkende einer Musikeinlage. */
+function MusicalNumberFields({
+  entry,
+  label,
+  readOnly,
+  onChange,
+}: {
+  entry: MusicalNumber
+  label: string
+  readOnly: boolean
+  onChange: (next: MusicalNumber) => void
+}) {
+  const titleId = useId()
+  return (
+    <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+      {readOnly ? (
+        <p className="text-sm">
+          <span className="text-xs text-slate-500 dark:text-slate-400">{label}</span>{' '}
+          <span className="font-medium">
+            {entry.title || <span className="text-slate-400">Ohne Titel</span>}
+          </span>
+        </p>
+      ) : (
+        <div>
+          <label className="label" htmlFor={titleId}>
+            {label}
+          </label>
+          <input
+            id={titleId}
+            className="input"
+            value={entry.title}
+            onChange={(event) => onChange({ ...entry, title: event.target.value })}
+            placeholder="Titel des Stücks"
+          />
+        </div>
+      )}
+
+      <MemberPicker
+        value={entry.memberIds}
+        onChange={(next) => onChange({ ...entry, memberIds: next })}
+        label="Wer trägt vor?"
+        placeholder="Mitglied suchen …"
+        readOnly={readOnly}
+      />
+
+      {readOnly ? (
+        entry.performers && (
+          <p className="text-sm text-slate-600 dark:text-slate-300">{entry.performers}</p>
+        )
+      ) : (
+        <input
+          className="input text-sm"
+          value={entry.performers ?? ''}
+          onChange={(event) => onChange({ ...entry, performers: event.target.value })}
+          placeholder="Weitere Mitwirkende"
+          aria-label={`Weitere Mitwirkende: ${label}`}
+        />
+      )}
+    </div>
   )
 }
 
@@ -404,7 +647,7 @@ function PersonSundays({
         {rows.map((row) => {
           const past = row.date < today
           const program = sundayProgram(row.date, row.meeting)
-          const empty = HYMN_SLOTS.every((slot) => !row.hymns[slot])
+          const lines = hymnLines(row)
           return (
             <li key={row.dateKey} className={cn('px-4 py-3', past && 'opacity-60')}>
               <div className="flex flex-wrap items-center gap-2">
@@ -433,12 +676,10 @@ function PersonSundays({
                   )
                 })}
 
-                {HYMN_SLOTS.map((slot) => {
-                  const choice = row.hymns[slot]
-                  if (!choice) return null
+                {lines.map(({ key, label, choice }) => {
                   const code = choice.code ?? (choice.number != null ? String(choice.number) : '')
                   return (
-                    <Line key={slot} label={HYMN_SLOT_LABELS[slot]}>
+                    <Line key={key} label={label}>
                       <span className="tabular font-medium">{code}</span>
                       {code && hymnLabel(choice) && ' · '}
                       {hymnLabel(choice)}
@@ -447,7 +688,9 @@ function PersonSundays({
                 })}
               </dl>
 
-              {empty && <p className="mt-1 text-sm text-slate-400">Noch keine Lieder erfasst.</p>}
+              {lines.length === 0 && (
+                <p className="mt-1 text-sm text-slate-400">Noch keine Lieder erfasst.</p>
+              )}
 
               {row.numbers.length > 0 && (
                 <p className="mt-1.5 flex items-start gap-2 text-xs text-slate-500 dark:text-slate-400">

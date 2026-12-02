@@ -20,7 +20,30 @@ import {
 } from '@/lib/musicRoles'
 import { sundayProgram } from '@/lib/sunday'
 import { cn } from '@/lib/utils'
-import { HYMN_SLOT_LABELS, HYMN_SLOTS, type HymnChoice, type SacramentMeeting } from '@/lib/types'
+import {
+  HYMN_SLOT_LABELS,
+  INTERMEDIATE_HYMN_LABEL,
+  type HymnChoice,
+  type HymnSlot,
+  type IntermediateHymn,
+  type SacramentMeeting,
+} from '@/lib/types'
+
+/**
+ * Die Liedspalten des Blattes, in der Folge der Versammlung.
+ *
+ * Die Zwischenlieder teilen sich **eine** Spalte: Meist ist es eines, oft
+ * keines, selten mehrere – eine Spalte je Zwischenlied machte das Blatt an
+ * jedem Sonntag breiter, für den Fall, der fast nie eintritt.
+ */
+type HymnColumn = HymnSlot | 'intermediate'
+
+const HYMN_COLUMNS: HymnColumn[] = ['opening', 'sacrament', 'intermediate', 'closing']
+
+const HYMN_COLUMN_LABELS: Record<HymnColumn, string> = {
+  ...HYMN_SLOT_LABELS,
+  intermediate: INTERMEDIATE_HYMN_LABEL,
+}
 
 /**
  * Welche der beiden Aufgaben aufs Blatt kommen.
@@ -352,8 +375,8 @@ function MusicSheet({
   who: string
 }) {
   const { hymnLabel } = useData()
-  /* Datum, die gewählten Aufgaben, dann die vier Lieder. */
-  const columns = 1 + roles.length + HYMN_SLOTS.length
+  /* Datum, die gewählten Aufgaben, dann die vier Liedspalten. */
+  const columns = 1 + roles.length + HYMN_COLUMNS.length
 
   return createPortal(
     <div className="export-sheet">
@@ -374,8 +397,8 @@ function MusicSheet({
                 {MUSIC_ROLE_LABELS[role]}
               </th>
             ))}
-            {HYMN_SLOTS.map((slot) => (
-              <th key={slot}>{HYMN_SLOT_LABELS[slot]}</th>
+            {HYMN_COLUMNS.map((column) => (
+              <th key={column}>{HYMN_COLUMN_LABELS[column]}</th>
             ))}
           </tr>
         </thead>
@@ -400,13 +423,17 @@ function MusicSheet({
                   </td>
                 ))}
                 {program.meets ? (
-                  HYMN_SLOTS.map((slot) => (
-                    <td key={slot}>
-                      <Hymn choice={row.hymns[slot]} label={hymnLabel(row.hymns[slot])} />
+                  HYMN_COLUMNS.map((column) => (
+                    <td key={column}>
+                      {column === 'intermediate' ? (
+                        <Intermediates hymns={row.intermediates} label={hymnLabel} />
+                      ) : (
+                        <Hymn choice={row.hymns[column]} label={hymnLabel(row.hymns[column])} />
+                      )}
                     </td>
                   ))
                 ) : (
-                  <td colSpan={HYMN_SLOTS.length} className="muted">
+                  <td colSpan={HYMN_COLUMNS.length} className="muted">
                     Keine Versammlung in der Gemeinde
                   </td>
                 )}
@@ -439,6 +466,31 @@ function MusicSheet({
       <footer className="export-foot">Gedruckt am {formatDate(new Date())}</footer>
     </div>,
     document.body,
+  )
+}
+
+/**
+ * Die Zwischenlieder eines Sonntags in ihrer Spalte – untereinander, in der
+ * Folge, in der sie gesungen werden. Ein angelegtes, aber noch leeres zählt
+ * nicht: Auf dem Blatt stünde sonst ein Strich, wo gar nichts fehlt.
+ */
+function Intermediates({
+  hymns,
+  label,
+}: {
+  hymns: IntermediateHymn[]
+  label: (choice: HymnChoice | undefined) => string
+}) {
+  const filled = hymns.filter((hymn) => hymn.number || hymn.code?.trim() || hymn.title.trim())
+  if (filled.length === 0) return <span className="muted">–</span>
+  return (
+    <>
+      {filled.map((hymn) => (
+        <span key={hymn.id} className="stack">
+          <Hymn choice={hymn} label={label(hymn)} />
+        </span>
+      ))}
+    </>
   )
 }
 

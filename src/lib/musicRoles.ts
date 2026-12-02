@@ -2,11 +2,15 @@
 // (`node --test`). Vite und TypeScript lösen das genauso auf.
 import { addMonths, addWeeks, toDate, toDateInput } from './dates.ts'
 import { compareNames, normalize } from './utils.ts'
+import { intermediateHymnsInOrder } from './program.ts'
 import {
   ACTIVE_CALLING_STATUSES,
+  HYMN_SLOT_LABELS,
+  INTERMEDIATE_HYMN_LABEL,
   type Calling,
   type HymnChoice,
   type HymnSlot,
+  type IntermediateHymn,
   type Member,
   type MusicalNumber,
   type SacramentMeeting,
@@ -238,9 +242,51 @@ export interface MusicRow {
   /** Wer in welcher Rolle eingeteilt ist – `null`, wo niemand steht. */
   people: Record<MusicRole, MusicPersonRef | null>
   hymns: Partial<Record<HymnSlot, HymnChoice>>
+  /** Die Zwischenlieder in der Folge, in der sie gesungen werden. */
+  intermediates: IntermediateHymn[]
   numbers: MusicalNumber[]
   /** Der Sonntag selbst – für die Art der Versammlung (siehe `lib/sunday`). */
   meeting: SacramentMeeting | null
+}
+
+/** Ein Lied eines Sonntags, wie es in Listen steht: Beschriftung und Wahl. */
+export interface HymnLine {
+  key: string
+  label: string
+  choice: HymnChoice
+}
+
+/**
+ * Die Lieder eines Sonntags in der Folge der Versammlung: Anfangslied,
+ * Abendmahlslied, die Zwischenlieder, Schlusslied.
+ *
+ * Was nicht erfasst ist, fehlt – auch ein angelegtes, aber noch leeres
+ * Zwischenlied. Gibt es mehrere, tragen sie eine Nummer, damit in der Liste
+ * zu sehen ist, dass es zwei sind und nicht einmal dasselbe.
+ */
+export function hymnLines(row: Pick<MusicRow, 'hymns' | 'intermediates'>): HymnLine[] {
+  const lines: HymnLine[] = []
+  const add = (slot: HymnSlot) => {
+    const choice = row.hymns[slot]
+    if (choice) lines.push({ key: slot, label: HYMN_SLOT_LABELS[slot], choice })
+  }
+  add('opening')
+  add('sacrament')
+  const intermediates = row.intermediates.filter(
+    (hymn) => hymn.number || hymn.code?.trim() || hymn.title.trim(),
+  )
+  intermediates.forEach((hymn, index) =>
+    lines.push({
+      key: `hymn:${hymn.id}`,
+      label:
+        intermediates.length > 1
+          ? `${index + 1}. ${INTERMEDIATE_HYMN_LABEL}`
+          : INTERMEDIATE_HYMN_LABEL,
+      choice: hymn,
+    }),
+  )
+  add('closing')
+  return lines
 }
 
 /** Die Sonntage nach Datum – für Listen, die vorwärts gelesen werden. */
@@ -272,6 +318,7 @@ function rowFor(
     date,
     people: peopleOf(meeting, resolve),
     hymns: meeting?.hymns ?? {},
+    intermediates: intermediateHymnsInOrder(meeting),
     numbers: meeting?.musicalNumbers ?? [],
     meeting,
   }
@@ -313,6 +360,7 @@ export function sundaysOf(
       date,
       people: peopleOf(meeting, resolve),
       hymns: meeting.hymns ?? {},
+      intermediates: intermediateHymnsInOrder(meeting),
       numbers: meeting.musicalNumbers ?? [],
       meeting,
     }
