@@ -646,12 +646,35 @@ service cloud.firestore {
 
     /* ---------------- Gesangbuch ---------------- */
 
-    // Die Liederliste liest auch die Assistenz «Musik» – ohne sie stünde im
-    // Feld eine Nummer ohne Titel. Gepflegt wird sie über den Import und
-    // damit vom Vollzugriff.
-    match /hymns/{number} {
+    /*
+     * Die Liederliste liest auch die Assistenz «Musik» – ohne sie stünde im
+     * Feld eine Nummer ohne Titel. Gepflegt wird sie über den Import und
+     * damit vom Vollzugriff.
+     *
+     * Mit einer Ausnahme: «Merken» im Liedfeld. Wer die Musik einträgt und
+     * auf eine Nummer stösst, die in der Liste fehlt, nimmt sie samt dem von
+     * Hand getippten Titel auf – und das ist eben oft die Assistenz «Musik».
+     * Ohne diese Regel bot ihr das Feld den Knopf an, und jeder Griff darauf
+     * endete in «Speichern fehlgeschlagen».
+     *
+     * Für die Assistenz aber nur `create`: eine fehlende Nummer ergänzen ja,
+     * einen vorhandenen Titel überschreiben oder ein Lied entfernen nein.
+     * Das bleibt beim Import. Die ID folgt `hymnDocId` («6», «pv-18a»,
+     * «1203»), die Felder `saveHymn`.
+     */
+    match /hymns/{hymnId} {
       allow read: if approved() || assistantAny();
       allow write: if approved();
+
+      allow create: if assistantWrites(['music'])
+        && hymnId.matches('(pv-)?[0-9]{1,4}[a-z]?')
+        && request.resource.data.keys().hasOnly(['number', 'code', 'book', 'title', 'updatedAt'])
+        && request.resource.data.number is int
+        && request.resource.data.code is string
+        && request.resource.data.book in ['hymns', 'children', 'home_church']
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 200;
     }
 
     /* ---------------- Berufungen ---------------- */

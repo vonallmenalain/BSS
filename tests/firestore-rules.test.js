@@ -830,6 +830,49 @@ describe('Assistenz: lesen oder auch schreiben', () => {
     )
   })
 
+  it('lässt «Merken» fehlende Lieder ergänzen – aber keine überschreiben', async () => {
+    // So, wie `saveHymn` schreibt: mit `merge`, die ID aus `hymnDocId`.
+    const remember = (as, id, data) =>
+      setDoc(doc(as(), 'hymns', id), { ...data, updatedAt: serverTimestamp() }, { merge: true })
+    const song = { number: 1203, code: '1203', book: 'home_church', title: 'Wen wiegt Maria?' }
+
+    // Wer die Musik schreibt, ergänzt eine fehlende Nummer …
+    await assertSucceeds(remember(asMixedAssistant, '1203', song))
+    await assertSucceeds(
+      remember(asAssistant, 'pv-18a', {
+        number: 18,
+        code: 'PV 18a',
+        book: 'children',
+        title: 'Dankkanon',
+      }),
+    )
+
+    // … überschreibt aber weder einen Titel noch löscht sie ein Lied.
+    await assertFails(remember(asMixedAssistant, '1203', { ...song, title: 'Anders' }))
+    await assertFails(
+      remember(asMixedAssistant, '2', { number: 2, code: '2', book: 'hymns', title: 'X' }),
+    )
+    await assertFails(deleteDoc(doc(asMixedAssistant(), 'hymns', '1203')))
+
+    // Nur die Felder, die `saveHymn` schreibt, und eine ID in der Form des Codes.
+    await assertFails(
+      remember(asMixedAssistant, '1204', { ...song, number: 1204, code: '1204', extra: 1 }),
+    )
+    await assertFails(
+      remember(asMixedAssistant, '1205', { ...song, number: 1205, code: '1205', title: '' }),
+    )
+    await assertFails(remember(asMixedAssistant, 'irgendwas', { ...song, code: 'irgendwas' }))
+
+    // Wer die Musik nur liest, ergänzt auch nichts.
+    await assertFails(remember(asReadingAssistant, '1206', { ...song, number: 1206, code: '1206' }))
+    await assertFails(remember(asPending, '1207', { ...song, number: 1207, code: '1207' }))
+
+    // Der Vollzugriff pflegt die Liste wie bisher – auch Korrekturen.
+    await assertSucceeds(
+      remember(asSecretary, '1203', { ...song, title: 'Wen wiegt Maria sanft im Arm?' }),
+    )
+  })
+
   it('hindert sie daran, sich das Schreibrecht selbst zu geben', async () => {
     await assertFails(
       updateDoc(doc(asReadingAssistant(), 'users', ASSISTANT_READER), {

@@ -26,10 +26,12 @@ import {
   bookOf,
   clearHymns,
   codeOf,
+  compareHymns,
   guessHymnColumns,
   hymnCode,
   importHymns,
   parseHymnSheet,
+  searchHymns,
 } from '@/services/hymns'
 import { HYMN_BOOK_LABELS, type HymnBook } from '@/lib/types'
 
@@ -79,6 +81,7 @@ export function ImportHymns() {
   const [progress, setProgress] = useState<Progress | null>(null)
   const [result, setResult] = useState<number | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
+  const [filter, setFilter] = useState('')
 
   const parsed = useMemo(() => (pasted.trim() ? parsePastedHymns(pasted) : null), [pasted])
 
@@ -136,7 +139,20 @@ export function ImportHymns() {
   }
 
   /** Lieder des gewählten Buchs, die schon in der Liste stehen. */
-  const inBook = useMemo(() => hymns.filter((hymn) => bookOf(hymn) === book), [hymns, book])
+  const inBook = useMemo(
+    () => hymns.filter((hymn) => bookOf(hymn) === book).sort(compareHymns),
+    [hymns, book],
+  )
+
+  /*
+   * Was davon unten in der Übersicht steht – nach Nummer oder Titel
+   * gefiltert. Dieselbe Suche wie im Liedfeld, damit «12» hier dasselbe
+   * findet wie dort.
+   */
+  const stored = useMemo(
+    () => (filter.trim() ? searchHymns(inBook, filter, inBook.length) : inBook),
+    [inBook, filter],
+  )
 
   /**
    * Lücken in der Nummernfolge – ein Hinweis auf unvollständiges Kopieren.
@@ -176,6 +192,7 @@ export function ImportHymns() {
                 onClick={() => {
                   setBook(key)
                   setPasted('')
+                  setFilter('')
                 }}
                 aria-pressed={book === key}
                 className={cn(
@@ -330,7 +347,8 @@ export function ImportHymns() {
         <div className="card mt-4 flex flex-wrap items-center justify-between gap-3 p-4">
           <p className="hint mt-0">
             {inBook.length} Lieder aus dem {HYMN_BOOK_LABELS[book]} hinterlegt ({codeOf(inBook[0])}{' '}
-            bis {codeOf(inBook[inBook.length - 1])}). Ein erneuter Import aktualisiert sie.
+            bis {codeOf(inBook[inBook.length - 1])}). Ein erneuter Import aktualisiert und ergänzt
+            sie; die ganze Liste steht unten.
           </p>
           <button
             type="button"
@@ -342,6 +360,42 @@ export function ImportHymns() {
             Liste leeren
           </button>
         </div>
+      )}
+
+      {/*
+       * Die hinterlegte Liste selbst. Ohne sie liesse sich nach einem Import
+       * nur an der Zahl ablesen, ob er angekommen ist – und ob ein bestimmtes
+       * Lied darin steht, gar nicht.
+       */}
+      {step === 'source' && inBook.length > 0 && (
+        <section className="mt-6" aria-labelledby="hinterlegte-lieder">
+          <h2 id="hinterlegte-lieder" className="mb-2 text-sm font-semibold">
+            Hinterlegte Lieder · {HYMN_BOOK_LABELS[book]}
+          </h2>
+          <PreviewTable
+            columns={['Nr.', 'Titel']}
+            rows={stored}
+            resetKey={`${book}|${filter}`}
+            toolbar={
+              <input
+                type="search"
+                className="input w-56 py-1 text-xs"
+                value={filter}
+                onChange={(event) => setFilter(event.target.value)}
+                placeholder="Nummer oder Titel suchen"
+                aria-label="Hinterlegte Lieder durchsuchen"
+              />
+            }
+            renderRow={(hymn) => (
+              <tr key={hymn.id}>
+                <td className="tabular w-20 px-3 py-2 text-slate-500 dark:text-slate-400">
+                  {codeOf(hymn)}
+                </td>
+                <td className="px-3 py-2">{hymn.title}</td>
+              </tr>
+            )}
+          />
+        </section>
       )}
 
       {step === 'preview' && rows && (

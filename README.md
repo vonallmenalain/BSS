@@ -1426,7 +1426,11 @@ einlesen, dann genügt beim Erfassen der Musik die Nummer – der Titel erschein
 PV-Liederbuch mit dem Kürzel davor: **«PV 6»**; es zählt wie das Gesangbuch ab
 1, ohne das Kürzel wäre nicht zu sagen, welches gemeint ist. Doppelnummern
 behalten ihren Buchstaben: «PV 18a». Eine Nummer, die nicht in der Liste steht,
-lässt sich von Hand ergänzen und auf Wunsch in die Liste aufnehmen. Der Titel
+lässt sich von Hand ergänzen: Titel eintippen, dann nimmt **Merken** das Lied
+samt diesem Titel in die gemeinsame Liederliste auf, und von da an erscheint
+er überall von selbst. Das darf jeder, der die Musik bearbeitet – auch die
+Assistenz «Musik». Aufgenommen wird dabei nur, was fehlt: Einen Titel, der
+schon in der Liste steht, ändert allein der Import. Der Titel
 wird im Programm mitgespeichert, damit ein bereits verteiltes Programm nach
 einem Neuimport gleich bleibt.
 
@@ -3394,7 +3398,15 @@ Seitenzahlen, und «Für zuhause und für die Kirche» springt zwischen seinen
 Abschnitten (1001 ff., dann 1201 ff.) – dort wäre die Warnung nur Lärm.
 
 Der Code ist der Schlüssel: Derselbe Code wird aktualisiert statt doppelt
-angelegt.
+angelegt. Ein erneuter Import ist deshalb auch der Weg, die Liste
+nachzuführen – fehlende Lieder kommen dazu, geänderte Titel werden
+übernommen, nichts wird doppelt.
+
+**Die hinterlegte Liste steht unter dem Einfügefeld**, je Buch: alle Lieder
+mit Nummer und Titel, zu blättern wie die Vorschau und nach Nummer oder Titel
+zu durchsuchen – dieselbe Suche wie im Liedfeld. So lässt sich nach einem
+Import nachsehen, ob ein bestimmtes Lied angekommen ist. Lieder, die jemand
+im Liedfeld mit **Merken** aufgenommen hat, stehen ebenfalls darin.
 
 ---
 
@@ -3606,7 +3618,13 @@ test:rules`): dass die Assistenz liest, was sie braucht, dass sie an allem
 anderen scheitert, dass ein Konto ohne Bereich nichts bekommt, dass eine nur
 lesende Assistenz an jeder Änderung scheitert, während dieselbe Person die
 Musik weiterhin pflegt – und dass sich niemand Bereiche oder Schreibrechte
-selbst setzen kann. Die Umrechnung zwischen der Auswahl und den beiden Listen
+selbst setzen kann.
+
+> **Die Liederliste.** Lesen darf sie jede Assistenz – sonst stünde im
+> Liedfeld eine Nummer ohne Titel. Wer die Musik bearbeitet, darf darin
+> zudem mit **Merken** ein fehlendes Lied ergänzen. Mehr nicht: Ein
+> vorhandenes Lied überschreiben oder entfernen bleibt beim Vollzugriff
+> und seinem Import. Die Umrechnung zwischen der Auswahl und den beiden Listen
 am Konto steht in `tests/roles.test.ts` (`npm run test:import`).
 
 ### Neue Konten
