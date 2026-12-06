@@ -12,6 +12,7 @@ import {
   Printer,
   Repeat,
   Trash2,
+  Undo2,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useData } from '@/contexts/DataContext'
@@ -1528,8 +1529,21 @@ function AnnouncementEditor({
   const remove = (entry: AnnouncementEntry) => {
     const before = entries
     onChange(before.filter((e) => e.id !== entry.id))
-    toast.undo('Bekanntmachung entfernt.', () => onChange(before))
+    toast.undo(
+      fromLiveSeries(entry)
+        ? 'Eigene Fassung entfernt – es gilt wieder die Serie.'
+        : 'Bekanntmachung entfernt.',
+      () => onChange(before),
+    )
   }
+
+  /**
+   * Eine eigene Fassung einer Serie, die es noch gibt (siehe «Nur für diesen
+   * Sonntag anpassen» unter «Bekanntmachungen»). Fällt sie weg, steht wieder
+   * die Serie an ihrem Platz.
+   */
+  const fromLiveSeries = (entry: AnnouncementEntry) =>
+    Boolean(entry.seriesId && series.some((item) => item.id === entry.seriesId))
 
   return (
     <div className="no-print space-y-2">
@@ -1577,7 +1591,7 @@ function AnnouncementEditor({
                     type="button"
                     className="btn-ghost btn-sm mt-1 -ml-2"
                     onClick={() => setPostpone({ series: source, label: entry.text })}
-                    title="Auf den nächsten Termin oder ein späteres Datum – an diesem Sonntag fällt sie aus"
+                    title="Auf später verschieben oder nur diesmal an einen anderen Sonntag verlegen"
                   >
                     <CalendarClock className="size-3.5" aria-hidden />
                     Verschieben
@@ -1586,6 +1600,23 @@ function AnnouncementEditor({
               </div>
             ) : (
               <div className="min-w-0 flex-1">
+                {fromLiveSeries(entry) && (
+                  <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                    <span className="flex items-center gap-1.5">
+                      <Repeat className="size-3.5" aria-hidden />
+                      Aus einer Serie übernommen – gilt nur für diesen Sonntag.
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-ghost btn-sm -my-1 px-1.5"
+                      onClick={() => remove(entry)}
+                      title="Die eigene Fassung verwerfen – an diesem Sonntag gilt wieder der Wortlaut der Serie"
+                    >
+                      <Undo2 className="size-3.5" aria-hidden />
+                      Zurück zur Serie
+                    </button>
+                  </div>
+                )}
                 {/* Ein Feld, mehrzeilig – wie unter «Bekanntmachungen». */}
                 <textarea
                   className="input min-h-16 resize-y"

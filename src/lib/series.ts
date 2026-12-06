@@ -1,6 +1,6 @@
 // Mit Dateiendung, damit sich das Modul auch ohne Bundler ausführen lässt
 // (`node --test`). Vite und TypeScript lösen das genauso auf.
-import type { AnnouncementEntry, AnnouncementSeries, SeriesPause } from './types.ts'
+import type { AnnouncementEntry, AnnouncementSeries, SeriesMove, SeriesPause } from './types.ts'
 
 /**
  * Wann eine wiederkehrende Bekanntmachung fällig ist.
@@ -35,12 +35,20 @@ export function isLastWeekOfMonth(dateKey: string): boolean {
   return day + 7 > daysInMonth
 }
 
-/** Gilt die Serie an diesem Sonntag? */
+/**
+ * Gilt die Serie an diesem Sonntag?
+ *
+ * Gestrichen, verschoben oder von hier wegverlegt heisst: nein. Ein Termin,
+ * der hierher verlegt wurde, gilt dagegen auch ausserhalb des Rhythmus –
+ * Beginn, Ende und die Ausnahmen davor zählen trotzdem.
+ */
 export function seriesAppliesTo(series: AnnouncementSeries, dateKey: string): boolean {
   if (dateKey < series.startDate) return false
   if (series.endDate && dateKey > series.endDate) return false
   if (series.skipDates?.includes(dateKey)) return false
   if (pauseAt(series, dateKey)) return false
+  if (movedFrom(series, dateKey)) return false
+  if (movedTo(series, dateKey)) return true
   if (series.rhythm === 'weekly') return true
 
   const weeks = series.weeks ?? []
@@ -310,4 +318,83 @@ export function resumedFrom(
     if (pause.from !== lifted.from || pause.until !== lifted.until) return [pause]
     return pause.from < dateKey ? [{ from: pause.from, until: dateKey }] : []
   })
+}
+
+/* ------------------------------------------------------------------ */
+/* Einmalig verlegen                                                   */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Verlegen ist das Gegenstück zum Verschieben: Nicht «heute nicht, erst
+ * wieder am …», sondern «diesmal an einem anderen Sonntag». Nur dieser eine
+ * Termin wandert, früher oder später, und alle anderen bleiben, wo sie sind.
+ */
+
+/** Wie viele Wochen vor und nach dem Termin ein Ziel angeboten wird. */
+const MOVE_WEEKS_BEFORE = 6
+const MOVE_WEEKS_AFTER = 10
+
+/** Die Verlegung, die den Termin dieses Sonntags anderswohin gebracht hat. */
+export function movedFrom(series: AnnouncementSeries, dateKey: string): SeriesMove | undefined {
+  return series.moves?.find((move) => move.from === dateKey)
+}
+
+/** Die Verlegung, die einen Termin auf diesen Sonntag gebracht hat. */
+export function movedTo(series: AnnouncementSeries, dateKey: string): SeriesMove | undefined {
+  return series.moves?.find((move) => move.to === dateKey)
+}
+
+/**
+ * Wohin sich der Termin dieses Sonntags verlegen lässt.
+ *
+ * Angeboten werden die Versammlungstage ein paar Wochen davor und danach –
+ * in Wochenschritten, damit es der richtige Wochentag ist. Nicht dabei sind
+ * Tage vor `earliest` (in der Regel heute: Was gesagt wurde, bleibt gesagt),
+ * Tage ausserhalb von Beginn und Ende der Serie und Sonntage, an denen sie
+ * ohnehin fällig ist – dorthin zu verlegen hiesse bloss, diesen Termin zu
+ * streichen.
+ */
+export function moveTargets(
+  series: AnnouncementSeries,
+  dateKey: string,
+  earliest: string,
+): string[] {
+  const targets: string[] = []
+  for (let week = -MOVE_WEEKS_BEFORE; week <= MOVE_WEEKS_AFTER; week++) {
+    if (week === 0) continue
+    const key = shiftDays(dateKey, week * 7)
+    if (key < earliest || key < series.startDate) continue
+    if (series.endDate && key > series.endDate) continue
+    if (seriesAppliesTo(series, key)) continue
+    targets.push(key)
+  }
+  return targets
+}
+
+/**
+ * Den Termin dieses Sonntags einmalig auf `to` verlegen.
+ *
+ * Eine Verlegung vom selben Sonntag wird ersetzt statt ergänzt – wer sich
+ * gleich darauf für einen anderen Sonntag entscheidet, soll nicht zwei
+ * hinterlassen.
+ */
+export function moved(
+  series: AnnouncementSeries,
+  dateKey: string,
+  to: string,
+): Pick<AnnouncementSeries, 'moves'> {
+  const others = (series.moves ?? []).filter((move) => move.from !== dateKey)
+  return {
+    moves: [...others, { from: dateKey, to }].sort((a, b) => a.from.localeCompare(b.from)),
+  }
+}
+
+/**
+ * Die Verlegungen, die sich von diesem Sonntag aus noch aufheben lassen:
+ * jene, deren beide Sonntage hier oder später liegen. Eine, die schon zur
+ * Hälfte vorbei ist, bleibt stehen – sonst änderte sich im Rückblick, was
+ * an einem vergangenen Sonntag gesagt wurde.
+ */
+export function movesFrom(moves: SeriesMove[], dateKey: string): SeriesMove[] {
+  return moves.filter((move) => move.from >= dateKey && move.to >= dateKey)
 }

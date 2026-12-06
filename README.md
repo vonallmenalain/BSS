@@ -1279,7 +1279,8 @@ dem Sonntag und lässt sich hier legen (siehe
 [«Bekanntmachungen: die Reihenfolge»](#bekanntmachungen-die-reihenfolge)).
 Jede wiederkehrende trägt dort ausserdem den Knopf **Verschieben**: Soll sie an
 diesem Sonntag nicht angesagt werden, rückt sie damit auf den nächsten Termin
-oder auf ein späteres Datum (siehe
+oder auf ein späteres Datum – oder sie wird nur diesmal auf einen anderen
+Sonntag verlegt, auch auf einen früheren (siehe
 [«Wiederkehrende Bekanntmachungen»](#wiederkehrende-bekanntmachungen)).
 
 Ohne **Bearbeiten** steht da nur der Ablauf – so, wie er in der Versammlung
@@ -1764,19 +1765,35 @@ Wortlaut, Rhythmus und Ende bleiben unberührt; festgehalten wird bloss ein
 Zeitraum, in dem sie ruht. Das ist etwas anderes als das Umsortieren mit den
 Pfeilen, das nur die Stelle im Ablauf dieses einen Sonntags ändert.
 
-Gleich danach nimmt **Rückgängig** in der Meldung das Verschieben zurück.
-Später steht die Verschiebung im Fenster der Serie unter **Verschoben** und
-lässt sich dort **aufheben** (wirksam mit **Speichern**): Hat sie noch nicht
-begonnen, fällt sie ganz weg; läuft sie schon, ist die Bekanntmachung ab dem
-gewählten Sonntag wieder da, und vergangene Sonntage bleiben, wie sie waren. In
-der Übersicht der Serien steht an einem solchen Sonntag «verschoben, wieder am
-…».
+**Nur diesmal an einem anderen Sonntag.** Im selben Fenster lässt sich ein
+einzelner Termin **einmalig verlegen – früher oder später**, auch auf einen
+Sonntag ausserhalb des Rhythmus. Alle anderen Termine bleiben, wo sie sind.
+Beispiel: Der Potluck ist sonst am 4. Sonntag und wird am 3. angekündigt; im
+Dezember findet er eine Woche früher statt. Dann am 3. Sonntag die Ankündigung
+auf den 2. verlegen und am 4. Sonntag die Erinnerung auf den 3. – im Januar
+stehen beide wieder am gewohnten Sonntag. Angeboten werden die Sonntage ein
+paar Wochen davor und danach, ohne vergangene und ohne die, an denen die Serie
+ohnehin fällig ist. Bei einer Serie, die jeden Sonntag gilt, fehlt dieser Teil.
+Am neuen Sonntag steht an der Bekanntmachung «diesmal statt am …», in der
+Übersicht der Serien «diesmal hierher verlegt» bzw. «diesmal verlegt auf …».
+
+Gleich danach nimmt **Rückgängig** in der Meldung das Verschieben oder Verlegen
+zurück. Später steht es im Fenster der Serie unter **Verschoben** bzw.
+**Einmalig verlegt** und lässt sich dort **aufheben** (wirksam mit
+**Speichern**). Eine Verschiebung, die noch nicht begonnen hat, fällt ganz weg;
+läuft sie schon, ist die Bekanntmachung ab dem gewählten Sonntag wieder da, und
+vergangene Sonntage bleiben, wie sie waren. Eine Verlegung lässt sich aufheben,
+solange beide Sonntage noch bevorstehen. In der Übersicht der Serien steht an
+einem verschobenen Sonntag «verschoben, wieder am …».
 
 **Nur für diesen Sonntag anpassen** (das Sternchen) macht aus der Serie an
 diesem einen Sonntag einen gewöhnlichen Eintrag: frei änderbar, während die
 Serie an allen anderen Sonntagen bleibt, wie sie war. Den Platz in der Liste
 behält er dabei. Fürs blosse Verschieben braucht es das Sternchen nicht – das
-geht auch an der Serie selbst.
+geht auch an der Serie selbst. **Zurück zur Serie** neben dem Hinweis «Aus
+einer Serie übernommen» verwirft die eigene Fassung wieder: An diesem Sonntag
+gilt dann wieder der Wortlaut der Serie, am selben Platz. Den Knopf gibt es
+unter «Bekanntmachungen» und unter «Leitung → Bearbeiten».
 
 Ohne Zutun stehen Serien hinter den erfassten Einträgen – was diesen Sonntag
 besonders macht, gehört nach vorn. **Festgenagelt sind sie dort nicht:** Die

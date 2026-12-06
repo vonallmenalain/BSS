@@ -2740,6 +2740,21 @@ export interface SeriesPause {
 }
 
 /**
+ * Ein einzelner Termin, einmalig an einen anderen Sonntag verlegt – früher
+ * oder später.
+ *
+ * Am Sonntag `from` fällt die Serie aus, am Sonntag `to` erscheint sie, auch
+ * wenn er nicht in ihren Rhythmus fällt. Alle anderen Termine bleiben, wo sie
+ * sind: Findet der Potluck diesen Monat eine Woche früher statt, rückt seine
+ * Ankündigung mit, und im nächsten Monat steht sie wieder am gewohnten
+ * Sonntag.
+ */
+export interface SeriesMove {
+  from: string
+  to: string
+}
+
+/**
  * Eine wiederkehrende Bekanntmachung.
  *
  * Sie wird **nicht** in die einzelnen Sonntage hineingeschrieben, sondern
@@ -2749,11 +2764,12 @@ export interface SeriesPause {
  * Serie beendet, räumt keine Vergangenheit weg; und ein Sonntag, den
  * niemand je geöffnet hat, hat die Bekanntmachung trotzdem.
  *
- * Ausnahmen gibt es dreierlei: `skipDates` streicht einzelne Sonntage, und
+ * Ausnahmen gibt es viererlei: `skipDates` streicht einzelne Sonntage, und
  * `endDate` beendet die Serie. Beides entsteht beim Löschen – die Wahl
  * zwischen «nur dieser Sonntag» und «dieser und alle künftigen». Dazu
  * kommen die `pauses`: Eine verschobene Serie ruht von einem Sonntag an bis
- * zu dem Termin, an dem sie wieder vorgelesen werden soll.
+ * zu dem Termin, an dem sie wieder vorgelesen werden soll. Und die `moves`:
+ * ein einzelner Termin, einmalig an einen anderen Sonntag verlegt.
  */
 export interface AnnouncementSeries extends WithId {
   text: string
@@ -2770,6 +2786,8 @@ export interface AnnouncementSeries extends WithId {
   skipDates: string[]
   /** Verschiebungen – Zeiträume, in denen die Serie ruht. Fehlt bei Altbestand. */
   pauses?: SeriesPause[]
+  /** Einmalig verlegte Termine. Fehlt bei Altbestand. */
+  moves?: SeriesMove[]
   /** Fehlt das Feld (Altbestand), gilt «manual». */
   source?: SeriesSource
   createdById?: string | null

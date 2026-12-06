@@ -6,6 +6,11 @@ import {
   announcementsFor,
   endedBefore,
   isLastWeekOfMonth,
+  moved,
+  movedFrom,
+  movedTo,
+  moveTargets,
+  movesFrom,
   nextOccurrence,
   pauseAt,
   pausesFrom,
@@ -419,4 +424,87 @@ test('hebt eine Verschiebung auf, ohne vergangene Sonntage anzutasten', () => {
   const entry = series({ rhythm: 'weekly', weeks: [], pauses: lifted })
   assert.equal(seriesAppliesTo(entry, '2026-12-13'), false)
   assert.equal(seriesAppliesTo(entry, '2026-12-20'), true)
+})
+
+/* ------------------------------------------------------------------ */
+/* Einmalig verlegen: diesmal an einem anderen Sonntag                 */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Der Fall, für den es das gibt: Im Dezember 2026 findet der Potluck am 3.
+ * statt am 4. Sonntag statt. Die Ankündigung («am kommenden Sonntag», sonst
+ * am 3. Sonntag) rückt vom 20. auf den 13. Dezember vor, die Erinnerung
+ * («heute», sonst am 4. Sonntag) vom 27. auf den 20. Dezember.
+ */
+const potluckNotice = series({ id: 'p3', text: 'Potluck am kommenden Sonntag', weeks: [3] })
+const potluckToday = series({ id: 'p4', text: 'Potluck heute', weeks: [4] })
+
+test('verlegt einen Termin nach vorn – nur diesen', () => {
+  const entry = series({ ...potluckNotice, ...moved(potluckNotice, '2026-12-20', '2026-12-13') })
+  assert.equal(seriesAppliesTo(entry, '2026-12-13'), true)
+  assert.equal(seriesAppliesTo(entry, '2026-12-20'), false)
+  // Im Monat davor und danach wie gewohnt am 3. Sonntag.
+  assert.equal(seriesAppliesTo(entry, '2026-11-15'), true)
+  assert.equal(seriesAppliesTo(entry, '2027-01-17'), true)
+  assert.equal(seriesAppliesTo(entry, '2027-01-10'), false)
+
+  assert.deepEqual(movedTo(entry, '2026-12-13'), { from: '2026-12-20', to: '2026-12-13' })
+  assert.deepEqual(movedFrom(entry, '2026-12-20'), { from: '2026-12-20', to: '2026-12-13' })
+  assert.equal(movedTo(entry, '2026-12-20'), undefined)
+})
+
+test('verlegt die Erinnerung eine Woche vor – auf einen Sonntag ausserhalb des Rhythmus', () => {
+  const entry = series({ ...potluckToday, ...moved(potluckToday, '2026-12-27', '2026-12-20') })
+  assert.equal(seriesAppliesTo(entry, '2026-12-20'), true)
+  assert.equal(seriesAppliesTo(entry, '2026-12-27'), false)
+  assert.equal(seriesAppliesTo(entry, '2027-01-24'), true)
+})
+
+test('ein hierher verlegter Termin zählt als nächster Termin', () => {
+  const entry = series({ ...potluckNotice, ...moved(potluckNotice, '2026-12-20', '2026-12-13') })
+  assert.deepEqual(nextOccurrence(entry, '2026-11-15'), { date: '2026-12-13', missed: 1 })
+  assert.deepEqual(nextOccurrence(entry, '2026-12-13'), { date: '2027-01-17', missed: 1 })
+})
+
+test('Beginn, Ende und gestrichene Sonntage gelten auch für einen verlegten Termin', () => {
+  const base = series({ ...potluckNotice, ...moved(potluckNotice, '2026-12-20', '2026-12-13') })
+  assert.equal(seriesAppliesTo({ ...base, endDate: '2026-12-12' }, '2026-12-13'), false)
+  assert.equal(seriesAppliesTo({ ...base, startDate: '2026-12-14' }, '2026-12-13'), false)
+  assert.equal(seriesAppliesTo({ ...base, skipDates: ['2026-12-13'] }, '2026-12-13'), false)
+})
+
+test('ersetzt eine Verlegung vom selben Sonntag, statt eine zweite anzulegen', () => {
+  const first = series({ ...potluckNotice, ...moved(potluckNotice, '2026-12-20', '2026-12-13') })
+  const again = moved(first, '2026-12-20', '2026-12-06')
+  assert.deepEqual(again.moves, [{ from: '2026-12-20', to: '2026-12-06' }])
+})
+
+test('bietet Sonntage davor und danach an – nicht vergangene und nicht die fälligen', () => {
+  const targets = moveTargets(potluckNotice, '2026-12-20', '2026-12-06')
+  // Der 6. ist heute und noch wählbar; der 15. November liegt zurück.
+  assert.equal(targets[0], '2026-12-06')
+  assert.ok(targets.includes('2026-12-13'))
+  assert.ok(targets.includes('2026-12-27'))
+  assert.ok(!targets.includes('2026-11-29'))
+  // Der 17. Januar ist ohnehin ein Termin.
+  assert.ok(!targets.includes('2027-01-17'))
+  assert.ok(!targets.includes('2026-12-20'))
+  // Alle im Wochenschritt des Versammlungstages.
+  assert.ok(targets.every((key) => new Date(`${key}T12:00:00Z`).getUTCDay() === 0))
+})
+
+test('eine Serie für jeden Sonntag hat kein Ziel zum Verlegen', () => {
+  const weekly = series({ rhythm: 'weekly', weeks: [] })
+  assert.deepEqual(moveTargets(weekly, '2026-12-20', '2026-12-06'), [])
+})
+
+test('listet nur Verlegungen, die noch ganz bevorstehen', () => {
+  const moves = [
+    { from: '2026-12-20', to: '2026-12-13' },
+    { from: '2026-11-15', to: '2026-11-22' },
+  ]
+  assert.deepEqual(movesFrom(moves, '2026-12-06'), [moves[0]])
+  assert.deepEqual(movesFrom(moves, '2026-12-13'), [moves[0]])
+  // Am 20. ist der vorgezogene Termin schon vorbei – die Verlegung bleibt.
+  assert.deepEqual(movesFrom(moves, '2026-12-20'), [])
 })
