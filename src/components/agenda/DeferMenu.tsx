@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, CalendarClock, ChevronRight, Undo2 } from 'lucide-react'
+import { ArrowRight, CalendarClock, Undo2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/contexts/ToastContext'
 import { useMeetings } from '@/hooks/useFirestore'
 import { Modal } from '@/components/ui/Modal'
+import { ChoiceButton } from '@/components/ui/ChoiceButton'
 import { formatDateShort, toDate } from '@/lib/dates'
 import {
   DEFER_WEEKS,
@@ -234,7 +235,7 @@ function DeferDialog({
       size="sm"
     >
       <div className="space-y-2">
-        <DeferChoice
+        <ChoiceButton
           label="Nächste Sitzung"
           hint={targetHint(next)}
           disabled={busy}
@@ -242,7 +243,7 @@ function DeferDialog({
           autoFocus
         />
         {weeks.map(({ count, target }) => (
-          <DeferChoice
+          <ChoiceButton
             key={count}
             label={`${weeksLabel(count)} später`}
             hint={targetHint(target)}
@@ -281,42 +282,6 @@ function DeferDialog({
         </div>
       </div>
     </Modal>
-  )
-}
-
-/** Ein Ziel im Fenster – was es ist und wohin der Punkt damit kommt. */
-function DeferChoice({
-  label,
-  hint,
-  disabled,
-  onClick,
-  autoFocus = false,
-}: {
-  label: string
-  hint: string
-  disabled: boolean
-  onClick: () => void
-  /** Das Fenster beginnt hier und nicht im Datumsfeld (siehe `Modal`). */
-  autoFocus?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      className={cn(
-        'flex w-full items-center gap-3 rounded-xl border border-slate-200 px-3.5 py-2.5 text-left transition',
-        'hover:border-brand-400 hover:bg-brand-50 disabled:opacity-60',
-        'dark:border-slate-700 dark:hover:bg-brand-950',
-      )}
-      disabled={disabled}
-      onClick={onClick}
-      data-autofocus={autoFocus ? true : undefined}
-    >
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium">{label}</span>
-        <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">{hint}</span>
-      </span>
-      <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden />
-    </button>
   )
 }
 

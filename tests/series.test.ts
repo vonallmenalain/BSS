@@ -6,8 +6,14 @@ import {
   announcementsFor,
   endedBefore,
   isLastWeekOfMonth,
+  nextOccurrence,
+  pauseAt,
+  pausesFrom,
+  postponed,
   previousDay,
+  resumedFrom,
   seriesAppliesTo,
+  shiftDays,
   weekOfMonth,
   withoutSunday,
 } from '../src/lib/series.ts'
@@ -285,4 +291,132 @@ test('rechnet den Vortag über Monats- und Jahresgrenzen', () => {
   assert.equal(previousDay('2026-08-01'), '2026-07-31')
   assert.equal(previousDay('2027-01-01'), '2026-12-31')
   assert.equal(previousDay('2028-03-01'), '2028-02-29')
+})
+
+/* ------------------------------------------------------------------ */
+/* Verschieben: heute nicht – erst wieder am …                         */
+/* ------------------------------------------------------------------ */
+
+test('rechnet Tage über Monats- und Jahresgrenzen weiter', () => {
+  assert.equal(shiftDays('2026-12-27', 7), '2027-01-03')
+  assert.equal(shiftDays('2028-02-27', 2), '2028-02-29')
+  assert.equal(shiftDays('2026-08-16', 0), '2026-08-16')
+})
+
+test('eine verschobene Serie ruht bis vor dem Termin und kommt dort wieder', () => {
+  const entry = series({
+    rhythm: 'weekly',
+    weeks: [],
+    pauses: [{ from: '2026-12-06', until: '2026-12-27' }],
+  })
+  assert.equal(seriesAppliesTo(entry, '2026-11-29'), true)
+  assert.equal(seriesAppliesTo(entry, '2026-12-06'), false)
+  assert.equal(seriesAppliesTo(entry, '2026-12-13'), false)
+  assert.equal(seriesAppliesTo(entry, '2026-12-20'), false)
+  assert.equal(seriesAppliesTo(entry, '2026-12-27'), true)
+  assert.deepEqual(pauseAt(entry, '2026-12-13'), { from: '2026-12-06', until: '2026-12-27' })
+  assert.equal(pauseAt(entry, '2026-12-27'), undefined)
+})
+
+test('Altbestand ohne Verschiebungen gilt wie bisher', () => {
+  const entry = series({ rhythm: 'weekly', weeks: [] })
+  delete entry.pauses
+  assert.equal(seriesAppliesTo(entry, '2026-12-06'), true)
+  assert.equal(pauseAt(entry, '2026-12-06'), undefined)
+})
+
+test('findet den nächsten Termin im Rhythmus der Serie', () => {
+  // Jeden 3. Sonntag: nach dem 16. August kommt der 20. September.
+  assert.deepEqual(nextOccurrence(series(), '2026-08-16'), { date: '2026-09-20', missed: 1 })
+
+  // Jeden Sonntag: der Sonntag darauf.
+  const weekly = series({ rhythm: 'weekly', weeks: [] })
+  assert.deepEqual(nextOccurrence(weekly, '2026-12-27'), { date: '2027-01-03', missed: 1 })
+})
+
+test('zählt mit, wie oft sie bis zum gewählten Tag ausfällt', () => {
+  // Der übernächste Termin: dieser Sonntag und der nächste fallen aus.
+  assert.deepEqual(nextOccurrence(series(), '2026-08-16', '2026-09-21'), {
+    date: '2026-10-18',
+    missed: 2,
+  })
+
+  // Ein Tag mitten in der Woche: Sie kommt am ersten Termin danach.
+  const weekly = series({ rhythm: 'weekly', weeks: [] })
+  assert.deepEqual(nextOccurrence(weekly, '2026-12-06', '2026-12-31'), {
+    date: '2027-01-03',
+    missed: 4,
+  })
+
+  // Der gewählte Tag ist selbst ein Termin – dann genau dieser.
+  assert.deepEqual(nextOccurrence(weekly, '2026-12-06', '2026-12-20'), {
+    date: '2026-12-20',
+    missed: 2,
+  })
+})
+
+test('überspringt gestrichene Sonntage und bestehende Verschiebungen', () => {
+  const entry = series({
+    rhythm: 'weekly',
+    weeks: [],
+    skipDates: ['2026-12-13'],
+    pauses: [{ from: '2026-12-20', until: '2027-01-03' }],
+  })
+  // Der 13. ist gestrichen, der 20. und 27. ruhen schon – sie zählen nicht
+  // als Ausfall dieser Verschiebung.
+  assert.deepEqual(nextOccurrence(entry, '2026-12-06'), { date: '2027-01-03', missed: 1 })
+})
+
+test('findet keinen Termin mehr, wenn die Serie vorher endet', () => {
+  const entry = series({ endDate: '2026-09-30' })
+  assert.deepEqual(nextOccurrence(entry, '2026-08-16'), { date: '2026-09-20', missed: 1 })
+  assert.equal(nextOccurrence(entry, '2026-09-20'), null)
+  assert.equal(nextOccurrence(entry, '2026-08-16', '2026-09-21'), null)
+})
+
+test('verschiebt ab diesem Sonntag und ersetzt eine Verschiebung vom selben Sonntag', () => {
+  const entry = series({ pauses: [{ from: '2026-03-15', until: '2026-05-17' }] })
+  const first = postponed(entry, '2026-08-16', '2026-09-20')
+  assert.deepEqual(first.pauses, [
+    { from: '2026-03-15', until: '2026-05-17' },
+    { from: '2026-08-16', until: '2026-09-20' },
+  ])
+
+  const again = postponed({ ...entry, ...first }, '2026-08-16', '2026-10-18')
+  assert.deepEqual(again.pauses, [
+    { from: '2026-03-15', until: '2026-05-17' },
+    { from: '2026-08-16', until: '2026-10-18' },
+  ])
+
+  const result = series({ ...entry, ...again })
+  assert.equal(seriesAppliesTo(result, '2026-08-16'), false)
+  assert.equal(seriesAppliesTo(result, '2026-09-20'), false)
+  assert.equal(seriesAppliesTo(result, '2026-10-18'), true)
+  assert.equal(seriesAppliesTo(result, '2026-11-15'), true)
+})
+
+test('listet nur Verschiebungen, die noch etwas bewirken', () => {
+  const pauses = [
+    { from: '2026-03-15', until: '2026-05-17' },
+    { from: '2026-12-06', until: '2027-01-03' },
+  ]
+  assert.deepEqual(pausesFrom(pauses, '2026-12-13'), [pauses[1]])
+  assert.deepEqual(pausesFrom(pauses, '2027-01-03'), [])
+})
+
+test('hebt eine Verschiebung auf, ohne vergangene Sonntage anzutasten', () => {
+  const pause = { from: '2026-12-06', until: '2027-01-17' }
+  const other = { from: '2026-03-15', until: '2026-05-17' }
+
+  // Noch nicht begonnen: Sie fällt ganz weg.
+  assert.deepEqual(resumedFrom([other, pause], pause, '2026-11-29'), [other])
+  assert.deepEqual(resumedFrom([other, pause], pause, '2026-12-06'), [other])
+
+  // Schon im Gang: Sie endet vor diesem Sonntag.
+  const lifted = resumedFrom([other, pause], pause, '2026-12-20')
+  assert.deepEqual(lifted, [other, { from: '2026-12-06', until: '2026-12-20' }])
+
+  const entry = series({ rhythm: 'weekly', weeks: [], pauses: lifted })
+  assert.equal(seriesAppliesTo(entry, '2026-12-13'), false)
+  assert.equal(seriesAppliesTo(entry, '2026-12-20'), true)
 })

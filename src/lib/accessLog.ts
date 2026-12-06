@@ -131,6 +131,7 @@ const FIELD_LABELS: Record<string, string> = {
   organistId: 'Organist',
   organistName: 'Organist',
   organization: 'Organisation',
+  pauses: 'Verschoben',
   phone: 'Telefon',
   position: 'Berufung',
   presidingId: 'Vorsitz',
