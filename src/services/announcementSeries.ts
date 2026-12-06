@@ -2,8 +2,14 @@ import { collection, deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from '
 import { db, COLLECTIONS } from '@/lib/firebase'
 import { forgetDoc } from '@/lib/collectionStore'
 import { commit, type SaveOutcome } from '@/lib/sync'
-import { endedBefore, postponed, withoutSunday } from '@/lib/series'
-import type { AnnouncementSeries, SeriesPause, SeriesRhythm, SeriesSource } from '@/lib/types'
+import { endedBefore, moved, postponed, withoutSunday } from '@/lib/series'
+import type {
+  AnnouncementSeries,
+  SeriesMove,
+  SeriesPause,
+  SeriesRhythm,
+  SeriesSource,
+} from '@/lib/types'
 
 /*
  * Wiederkehrende Bekanntmachungen.
@@ -31,6 +37,8 @@ export interface SeriesInput {
    * unter «Leitung» vorgenommen hat, während das Formular offen war.
    */
   pauses?: SeriesPause[]
+  /** Ebenso: nur gesetzt, wenn im Formular eine Verlegung aufgehoben wurde. */
+  moves?: SeriesMove[]
 }
 
 export function createSeries(input: SeriesInput, authorId: string | null): Promise<SaveOutcome> {
@@ -44,6 +52,7 @@ export function createSeries(input: SeriesInput, authorId: string | null): Promi
       endDate: input.endDate,
       skipDates: [],
       pauses: [],
+      moves: [],
       source: input.source,
       createdById: authorId,
       createdAt: serverTimestamp(),
@@ -63,6 +72,7 @@ export function updateSeries(id: string, input: SeriesInput): Promise<SaveOutcom
       endDate: input.endDate,
       source: input.source,
       ...(input.pauses ? { pauses: input.pauses } : {}),
+      ...(input.moves ? { moves: input.moves } : {}),
       updatedAt: serverTimestamp(),
     }),
   )
@@ -102,11 +112,32 @@ export function postponeSeries(
   )
 }
 
-/** «Rückgängig» nach dem Verschieben: die Verschiebungen von vorher zurück. */
-export function restorePauses(series: AnnouncementSeries): Promise<SaveOutcome> {
+/**
+ * Nur diesen Termin einmalig auf einen anderen Sonntag verlegen – früher oder
+ * später. Alle anderen Termine bleiben, wo sie sind.
+ */
+export function moveOccurrence(
+  series: AnnouncementSeries,
+  dateKey: string,
+  to: string,
+): Promise<SaveOutcome> {
+  return commit(
+    updateDoc(doc(db, COLLECTIONS.announcementSeries, series.id), {
+      ...moved(series, dateKey, to),
+      updatedAt: serverTimestamp(),
+    }),
+  )
+}
+
+/**
+ * «Rückgängig» nach dem Verschieben oder Verlegen: Verschiebungen und
+ * Verlegungen wieder so, wie sie vorher waren.
+ */
+export function restoreSchedule(series: AnnouncementSeries): Promise<SaveOutcome> {
   return commit(
     updateDoc(doc(db, COLLECTIONS.announcementSeries, series.id), {
       pauses: series.pauses ?? [],
+      moves: series.moves ?? [],
       updatedAt: serverTimestamp(),
     }),
   )

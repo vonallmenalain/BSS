@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { CalendarClock, Megaphone, Pencil, Plus, Repeat, Sparkles, Trash2 } from 'lucide-react'
+import {
+  CalendarClock,
+  Megaphone,
+  Pencil,
+  Plus,
+  Repeat,
+  Sparkles,
+  Trash2,
+  Undo2,
+} from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/contexts/ToastContext'
 import { EmptyState } from '@/components/ui/Feedback'
@@ -14,6 +23,9 @@ import { formatDate, formatDateShort } from '@/lib/dates'
 import {
   announcementKey,
   isSeriesEntry,
+  movedFrom,
+  movedTo,
+  movesFrom,
   nextOccurrence,
   pauseAt,
   pausesFrom,
@@ -151,8 +163,23 @@ export function Announcements() {
   const remove = (entry: AnnouncementEntry) => {
     const before = entries
     change(entries.filter((e) => e.id !== entry.id))
-    toast.undo('Bekanntmachung entfernt.', () => change(before))
+    toast.undo(
+      fromLiveSeries(entry)
+        ? 'Eigene Fassung entfernt – es gilt wieder die Serie.'
+        : 'Bekanntmachung entfernt.',
+      () => change(before),
+    )
   }
+
+  /**
+   * Ist dieser Eintrag eine eigene Fassung einer Serie, die es noch gibt?
+   *
+   * Dann tritt die Serie wieder an seine Stelle, sobald er wegfällt – samt
+   * ihrem Platz in der Liste (siehe `announcementKey`). Das ist der Weg
+   * zurück nach «Nur für diesen Sonntag anpassen».
+   */
+  const fromLiveSeries = (entry: AnnouncementEntry) =>
+    Boolean(entry.seriesId && series.some((item) => item.id === entry.seriesId))
 
   const count = combined.filter((entry) => entry.text.trim()).length
 
@@ -221,6 +248,8 @@ export function Announcements() {
             const source = entry.seriesId
               ? series.find((item) => item.id === entry.seriesId)
               : undefined
+            // Ein Termin, der von einem anderen Sonntag hierher verlegt wurde.
+            const movedHere = recurring && source ? movedTo(source, dateKey) : undefined
             const { dragProps, dragging, dropTarget } = reorder.row(key)
 
             return (
@@ -260,6 +289,11 @@ export function Announcements() {
                           <Repeat className="size-3.5" aria-hidden />
                           Wiederkehrend
                           {source && ` · ${rhythmLabel(source)}`}
+                          {movedHere && (
+                            <span className="font-normal text-slate-500 dark:text-slate-400">
+                              {` · diesmal statt am ${dayLabel(movedHere.from)}`}
+                            </span>
+                          )}
                         </p>
                         <p className="mt-1 text-sm font-medium whitespace-pre-line">{entry.text}</p>
                         {entry.details?.trim() && (
@@ -295,7 +329,7 @@ export function Announcements() {
                             source && setPostpone({ series: source, label: entry.text })
                           }
                           aria-label="Verschieben"
-                          title="Verschieben – auf den nächsten Termin oder ein späteres Datum"
+                          title="Verschieben – auf später oder nur diesmal an einen anderen Sonntag"
                         >
                           <CalendarClock className="size-4" aria-hidden />
                         </button>
@@ -313,10 +347,23 @@ export function Announcements() {
                     <>
                       <div className="min-w-0 flex-1 space-y-2">
                         {entry.seriesId && (
-                          <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                            <Repeat className="size-3.5" aria-hidden />
-                            Aus einer Serie übernommen – gilt nur für diesen Sonntag.
-                          </p>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                            <span className="flex items-center gap-1.5">
+                              <Repeat className="size-3.5" aria-hidden />
+                              Aus einer Serie übernommen – gilt nur für diesen Sonntag.
+                            </span>
+                            {fromLiveSeries(entry) && (
+                              <button
+                                type="button"
+                                className="btn-ghost btn-sm -my-1 px-1.5"
+                                onClick={() => remove(entry)}
+                                title="Die eigene Fassung verwerfen – an diesem Sonntag gilt wieder der Wortlaut der Serie"
+                              >
+                                <Undo2 className="size-3.5" aria-hidden />
+                                Zurück zur Serie
+                              </button>
+                            )}
+                          </div>
                         )}
                         {/* Ein Feld, nicht zwei. Was am Pult gesagt wird, steht
                             hier vollständig – mehrzeilig, wenn es mehrzeilig ist.
@@ -470,6 +517,8 @@ function SeriesOverview({
           // Wann sie nach einer Verschiebung wieder kommt – der erste Termin
           // danach, auch wenn seither am Rhythmus gedreht wurde.
           const resumes = pauseAt(entry, dateKey) ? nextOccurrence(entry, dateKey) : undefined
+          const away = movedFrom(entry, dateKey)
+          const here = movedTo(entry, dateKey)
           const due = seriesAppliesTo(entry, dateKey)
           return (
             <li key={entry.id}>
@@ -494,11 +543,15 @@ function SeriesOverview({
                           ? resumes
                             ? ` · verschoben, wieder am ${dayLabel(resumes.date)}`
                             : ' · verschoben, kein Termin mehr geplant'
-                          : !due
-                            ? ' · an diesem Sonntag nicht fällig'
-                            : !filled
-                              ? ' · für diesen Sonntag fehlen Angaben'
-                              : ''}
+                          : away
+                            ? ` · diesmal verlegt auf ${dayLabel(away.to)}`
+                            : !due
+                              ? ' · an diesem Sonntag nicht fällig'
+                              : !filled
+                                ? ' · für diesen Sonntag fehlen Angaben'
+                                : here
+                                  ? ` · diesmal hierher verlegt (statt ${dayLabel(here.from)})`
+                                  : ''}
                   </p>
                 </div>
                 <Pencil className="size-4 shrink-0 text-slate-300" aria-hidden />
@@ -669,6 +722,9 @@ function SeriesForm({
   const pauses = form.pauses ?? series?.pauses ?? []
   /** Davon die, die sich noch aufheben lassen – vergangene bleiben stehen. */
   const openPauses = series ? pausesFrom(pauses, defaultStart) : []
+  /** Ebenso die einmal verlegten Termine. */
+  const moves = form.moves ?? series?.moves ?? []
+  const openMoves = series ? movesFrom(moves, defaultStart) : []
 
   const toggleWeek = (week: number) =>
     update(
@@ -917,6 +973,38 @@ function SeriesForm({
                           ? 'Ab diesem Sonntag wieder – vergangene Sonntage bleiben, wie sie waren'
                           : 'Die Verschiebung fällt weg'
                       }
+                    >
+                      Aufheben
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {openMoves.length > 0 && (
+            <div>
+              <span className="label">Einmalig verlegt</span>
+              <ul className="space-y-1.5">
+                {openMoves.map((move) => (
+                  <li
+                    key={`${move.from}:${move.to}`}
+                    className="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800/60"
+                  >
+                    <CalendarClock className="size-4 shrink-0 text-slate-400" aria-hidden />
+                    <span className="min-w-0 flex-1">
+                      Statt am {dayLabel(move.from)} diesmal am {dayLabel(move.to)}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-ghost btn-sm shrink-0"
+                      onClick={() =>
+                        update(
+                          'moves',
+                          moves.filter((item) => item.from !== move.from || item.to !== move.to),
+                        )
+                      }
+                      title="Der Termin kommt wieder an seinen gewohnten Sonntag"
                     >
                       Aufheben
                     </button>

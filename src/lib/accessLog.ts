@@ -123,6 +123,7 @@ const FIELD_LABELS: Record<string, string> = {
   memberId: 'Mitglied',
   memberName: 'Mitglied',
   memberRefs: 'Erwähnte Personen',
+  moves: 'Verlegt',
   musicalNumbers: 'Musikbeiträge',
   note: 'Notiz',
   notes: 'Notizen',
