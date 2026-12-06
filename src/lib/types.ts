@@ -2725,6 +2725,21 @@ export const SERIES_WEEK_LABELS: [number, string][] = [
 export type SeriesSource = 'manual' | 'cleaning'
 
 /**
+ * Eine verschobene Serie: Von `from` an fällt sie aus, am Termin `until`
+ * wird sie wieder vorgelesen.
+ *
+ * `from` ist der Sonntag, an dem verschoben wurde – er fällt bereits aus;
+ * `until` gehört nicht mehr dazu. Festgehalten wird ein Zeitraum und nicht
+ * die einzelnen Sonntage darin: Eine wöchentliche Serie, die bis nach den
+ * Sommerferien ruht, wären sonst zehn Ausnahmen statt einer – und wer
+ * danach den Rhythmus ändert, fände Lücken an den falschen Sonntagen.
+ */
+export interface SeriesPause {
+  from: string
+  until: string
+}
+
+/**
  * Eine wiederkehrende Bekanntmachung.
  *
  * Sie wird **nicht** in die einzelnen Sonntage hineingeschrieben, sondern
@@ -2734,9 +2749,11 @@ export type SeriesSource = 'manual' | 'cleaning'
  * Serie beendet, räumt keine Vergangenheit weg; und ein Sonntag, den
  * niemand je geöffnet hat, hat die Bekanntmachung trotzdem.
  *
- * Ausnahmen sind zwei Listen: `skipDates` streicht einzelne Sonntage, und
+ * Ausnahmen gibt es dreierlei: `skipDates` streicht einzelne Sonntage, und
  * `endDate` beendet die Serie. Beides entsteht beim Löschen – die Wahl
- * zwischen «nur dieser Sonntag» und «dieser und alle künftigen».
+ * zwischen «nur dieser Sonntag» und «dieser und alle künftigen». Dazu
+ * kommen die `pauses`: Eine verschobene Serie ruht von einem Sonntag an bis
+ * zu dem Termin, an dem sie wieder vorgelesen werden soll.
  */
 export interface AnnouncementSeries extends WithId {
   text: string
@@ -2751,6 +2768,8 @@ export interface AnnouncementSeries extends WithId {
   endDate?: string | null
   /** Einzeln gestrichene Sonntage, «yyyy-MM-dd» */
   skipDates: string[]
+  /** Verschiebungen – Zeiträume, in denen die Serie ruht. Fehlt bei Altbestand. */
+  pauses?: SeriesPause[]
   /** Fehlt das Feld (Altbestand), gilt «manual». */
   source?: SeriesSource
   createdById?: string | null

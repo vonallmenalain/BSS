@@ -1,6 +1,6 @@
 // Mit Dateiendung, damit sich das Modul auch ohne Bundler ausführen lässt
 // (`node --test`). Vite und TypeScript lösen das genauso auf.
-import type { AnnouncementEntry, AnnouncementSeries } from './types.ts'
+import type { AnnouncementEntry, AnnouncementSeries, SeriesPause } from './types.ts'
 
 /**
  * Wann eine wiederkehrende Bekanntmachung fällig ist.
@@ -40,6 +40,7 @@ export function seriesAppliesTo(series: AnnouncementSeries, dateKey: string): bo
   if (dateKey < series.startDate) return false
   if (series.endDate && dateKey > series.endDate) return false
   if (series.skipDates?.includes(dateKey)) return false
+  if (pauseAt(series, dateKey)) return false
   if (series.rhythm === 'weekly') return true
 
   const weeks = series.weeks ?? []
@@ -197,7 +198,116 @@ export function endedBefore(
 
 /** Der Vortag als «yyyy-MM-dd». */
 export function previousDay(dateKey: string): string {
+  return shiftDays(dateKey, -1)
+}
+
+/** «yyyy-MM-dd» plus (oder minus) Tage – über Monats- und Jahresgrenzen. */
+export function shiftDays(dateKey: string, days: number): string {
   const [year, month, day] = dateKey.split('-').map(Number)
-  const date = new Date(Date.UTC(year, month - 1, day - 1))
+  const date = new Date(Date.UTC(year, month - 1, day + days))
   return date.toISOString().slice(0, 10)
+}
+
+/* ------------------------------------------------------------------ */
+/* Verschieben                                                         */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Verschieben heisst hier: «heute nicht – erst wieder am …». Die Serie
+ * ruht von diesem Sonntag an und kommt am gewählten Termin wieder; ihr
+ * Rhythmus bleibt, wie er war. Wer im Advent den Tempeltag nicht ansagen
+ * will, schiebt ihn auf den ersten Termin im Januar, und danach ist er
+ * wieder jeden dritten Sonntag da.
+ *
+ * Ein Ziel ausserhalb des Rhythmus gibt es nicht: Gewählt wird ein Tag, und
+ * die Serie erscheint am ersten ihrer Termine an oder nach diesem Tag –
+ * genau wie ein verschobener Punkt der Tagesordnung in der ersten Sitzung
+ * an oder nach seinem Tag (siehe `lib/defer`).
+ */
+
+/** Wie weit nach dem nächsten Termin gesucht wird: zehn Jahre. */
+const HORIZON_WEEKS = 520
+
+/** Die Verschiebung, in die dieser Sonntag fällt – falls er in eine fällt. */
+export function pauseAt(series: AnnouncementSeries, dateKey: string): SeriesPause | undefined {
+  return series.pauses?.find((pause) => dateKey >= pause.from && dateKey < pause.until)
+}
+
+/** Ein künftiger Termin einer Serie – und was bis dahin ausfällt. */
+export interface SeriesOccurrence {
+  /** Der Sonntag, «yyyy-MM-dd» */
+  date: string
+  /** Wie viele Termine vorher ausfallen, wenn die Serie bis dahin ruht – dieser Sonntag eingeschlossen */
+  missed: number
+}
+
+/**
+ * Der nächste Termin einer Serie nach diesem Sonntag.
+ *
+ * Gesucht wird in Wochenschritten von `dateKey` aus – die Versammlung findet
+ * jede Woche am selben Wochentag statt, welcher es auch ist. Mit `earliest`
+ * zählt erst ein Termin an oder nach diesem Tag; die davor fielen beim
+ * Verschieben aus und werden mitgezählt. `null` heisst: Es kommt keiner mehr
+ * – die Serie endet vorher.
+ */
+export function nextOccurrence(
+  series: AnnouncementSeries,
+  dateKey: string,
+  earliest = shiftDays(dateKey, 1),
+): SeriesOccurrence | null {
+  let missed = seriesAppliesTo(series, dateKey) ? 1 : 0
+  let key = dateKey
+  for (let week = 0; week < HORIZON_WEEKS; week++) {
+    key = shiftDays(key, 7)
+    if (series.endDate && key > series.endDate) return null
+    if (!seriesAppliesTo(series, key)) continue
+    if (key >= earliest) return { date: key, missed }
+    missed++
+  }
+  return null
+}
+
+/**
+ * Die Serie ab diesem Sonntag bis vor `until` ruhen lassen.
+ *
+ * Eine Verschiebung, die am selben Sonntag beginnt, wird ersetzt statt
+ * ergänzt – wer sich gleich darauf für einen anderen Termin entscheidet,
+ * soll nicht zwei übereinanderliegende Pausen hinterlassen.
+ */
+export function postponed(
+  series: AnnouncementSeries,
+  dateKey: string,
+  until: string,
+): Pick<AnnouncementSeries, 'pauses'> {
+  const others = (series.pauses ?? []).filter((pause) => pause.from !== dateKey)
+  return {
+    pauses: [...others, { from: dateKey, until }].sort((a, b) => a.from.localeCompare(b.from)),
+  }
+}
+
+/**
+ * Die Verschiebungen, die an diesem Sonntag oder danach noch etwas
+ * bewirken – nur sie lassen sich noch aufheben.
+ */
+export function pausesFrom(pauses: SeriesPause[], dateKey: string): SeriesPause[] {
+  return pauses.filter((pause) => pause.until > dateKey)
+}
+
+/**
+ * Eine Verschiebung ab diesem Sonntag aufheben.
+ *
+ * Hat sie noch nicht begonnen, fällt sie ganz weg. Läuft sie schon, endet
+ * sie vor diesem Sonntag: Die Serie ist ab hier wieder da, und vergangene
+ * Sonntage bleiben, wie sie waren – wie beim Löschen gilt, dass sich im
+ * Rückblick nichts ändert.
+ */
+export function resumedFrom(
+  pauses: SeriesPause[],
+  lifted: SeriesPause,
+  dateKey: string,
+): SeriesPause[] {
+  return pauses.flatMap((pause) => {
+    if (pause.from !== lifted.from || pause.until !== lifted.until) return [pause]
+    return pause.from < dateKey ? [{ from: pause.from, until: dateKey }] : []
+  })
 }

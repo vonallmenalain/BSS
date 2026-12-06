@@ -6,11 +6,20 @@ import { EmptyState } from '@/components/ui/Feedback'
 import { Modal, ConfirmDialog } from '@/components/ui/Modal'
 import { ConflictNotice, SectionHeader, useSacrament } from '@/components/sacrament/SacramentLayout'
 import { ReorderControls, useReorder } from '@/components/sacrament/Reorder'
+import { PostponeSeriesDialog } from '@/components/sacrament/PostponeSeries'
 import { useAutoDraft } from '@/components/sacrament/useDraft'
 import { useSundayAnnouncements } from '@/hooks/useAnnouncements'
 import { cn, uid } from '@/lib/utils'
-import { formatDate } from '@/lib/dates'
-import { announcementKey, isSeriesEntry, seriesAppliesTo } from '@/lib/series'
+import { formatDate, formatDateShort } from '@/lib/dates'
+import {
+  announcementKey,
+  isSeriesEntry,
+  nextOccurrence,
+  pauseAt,
+  pausesFrom,
+  resumedFrom,
+  seriesAppliesTo,
+} from '@/lib/series'
 import { newAnnouncement, replaceInList, saveSacramentMeeting } from '@/services/sacrament'
 import {
   createSeries,
@@ -112,6 +121,9 @@ export function Announcements() {
   const [formOpen, setFormOpen] = useState(false)
   const [editSeries, setEditSeries] = useState<AnnouncementSeries | null>(null)
   const [removeSeries, setRemoveSeries] = useState<AnnouncementSeries | null>(null)
+  const [postpone, setPostpone] = useState<{ series: AnnouncementSeries; label: string } | null>(
+    null,
+  )
 
   /**
    * Eine Serie an diesem Sonntag von Hand übernehmen.
@@ -278,6 +290,17 @@ export function Announcements() {
                         </button>
                         <button
                           type="button"
+                          className="btn-ghost p-1.5"
+                          onClick={() =>
+                            source && setPostpone({ series: source, label: entry.text })
+                          }
+                          aria-label="Verschieben"
+                          title="Verschieben – auf den nächsten Termin oder ein späteres Datum"
+                        >
+                          <CalendarClock className="size-4" aria-hidden />
+                        </button>
+                        <button
+                          type="button"
                           className="btn-ghost p-1.5 text-rose-600 dark:text-rose-400"
                           onClick={() => source && setRemoveSeries(source)}
                           aria-label="Entfernen"
@@ -370,6 +393,15 @@ export function Announcements() {
         }
       />
 
+      {postpone && (
+        <PostponeSeriesDialog
+          series={postpone.series}
+          dateKey={dateKey}
+          label={postpone.label}
+          onClose={() => setPostpone(null)}
+        />
+      )}
+
       <RemoveSeriesDialog
         series={removeSeries}
         dateKey={dateKey}
@@ -386,6 +418,11 @@ export function Announcements() {
 /* ------------------------------------------------------------------ */
 /* Übersicht der Serien                                                */
 /* ------------------------------------------------------------------ */
+
+/** «So, 13.12.2026» aus «2026-12-13» */
+function dayLabel(key: string): string {
+  return formatDateShort(new Date(`${key}T12:00:00`))
+}
 
 /** «Jeden 3. Sonntag im Monat», «Jeden Sonntag» */
 function rhythmLabel(series: AnnouncementSeries): string {
@@ -430,6 +467,9 @@ function SeriesOverview({
           const filled = resolve(entry, dateKey)
           const ended = entry.endDate && entry.endDate < dateKey
           const skipped = entry.skipDates?.includes(dateKey)
+          // Wann sie nach einer Verschiebung wieder kommt – der erste Termin
+          // danach, auch wenn seither am Rhythmus gedreht wurde.
+          const resumes = pauseAt(entry, dateKey) ? nextOccurrence(entry, dateKey) : undefined
           const due = seriesAppliesTo(entry, dateKey)
           return (
             <li key={entry.id}>
@@ -450,11 +490,15 @@ function SeriesOverview({
                       ? ` · beendet am ${formatDate(new Date(`${entry.endDate}T12:00:00`))}`
                       : skipped
                         ? ' · an diesem Sonntag gestrichen'
-                        : !due
-                          ? ' · an diesem Sonntag nicht fällig'
-                          : !filled
-                            ? ' · für diesen Sonntag fehlen Angaben'
-                            : ''}
+                        : resumes !== undefined
+                          ? resumes
+                            ? ` · verschoben, wieder am ${dayLabel(resumes.date)}`
+                            : ' · verschoben, kein Termin mehr geplant'
+                          : !due
+                            ? ' · an diesem Sonntag nicht fällig'
+                            : !filled
+                              ? ' · für diesen Sonntag fehlen Angaben'
+                              : ''}
                   </p>
                 </div>
                 <Pencil className="size-4 shrink-0 text-slate-300" aria-hidden />
@@ -620,6 +664,11 @@ function SeriesForm({
 
   const update = <K extends keyof SeriesInput>(key: K, value: SeriesInput[K]) =>
     setForm((current) => ({ ...current, [key]: value }))
+
+  /** Die Verschiebungen, wie sie nach dem Speichern dastehen. */
+  const pauses = form.pauses ?? series?.pauses ?? []
+  /** Davon die, die sich noch aufheben lassen – vergangene bleiben stehen. */
+  const openPauses = series ? pausesFrom(pauses, defaultStart) : []
 
   const toggleWeek = (week: number) =>
     update(
@@ -841,6 +890,40 @@ function SeriesForm({
               Gestrichene Sonntage:{' '}
               {series.skipDates.map((key) => formatDate(new Date(`${key}T12:00:00`))).join(' · ')}
             </p>
+          )}
+
+          {/* Verschiebungen, die an diesem Sonntag oder später noch etwas
+              bewirken. «Aufheben» wirkt erst mit «Speichern» – wie alles in
+              diesem Fenster. */}
+          {openPauses.length > 0 && (
+            <div>
+              <span className="label">Verschoben</span>
+              <ul className="space-y-1.5">
+                {openPauses.map((pause) => (
+                  <li
+                    key={`${pause.from}:${pause.until}`}
+                    className="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800/60"
+                  >
+                    <CalendarClock className="size-4 shrink-0 text-slate-400" aria-hidden />
+                    <span className="min-w-0 flex-1">
+                      Ruht ab {dayLabel(pause.from)}, wieder ab {dayLabel(pause.until)}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-ghost btn-sm shrink-0"
+                      onClick={() => update('pauses', resumedFrom(pauses, pause, defaultStart))}
+                      title={
+                        pause.from < defaultStart
+                          ? 'Ab diesem Sonntag wieder – vergangene Sonntage bleiben, wie sie waren'
+                          : 'Die Verschiebung fällt weg'
+                      }
+                    >
+                      Aufheben
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </form>
       </Modal>

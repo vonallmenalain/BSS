@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
+  CalendarClock,
   CalendarCog,
   CalendarOff,
   ChevronDown,
@@ -25,6 +26,7 @@ import { LeaderField } from '@/components/sacrament/LeaderField'
 import { MemberSearchSelect } from '@/components/sacrament/MemberSearchSelect'
 import { ConflictNotice, SectionHeader, useSacrament } from '@/components/sacrament/SacramentLayout'
 import { ReorderControls, useReorder } from '@/components/sacrament/Reorder'
+import { PostponeSeriesDialog } from '@/components/sacrament/PostponeSeries'
 import {
   SundayProgramBadge,
   SundayProgramDialog,
@@ -80,6 +82,7 @@ import {
   PRAYER_SLOT_LABELS,
   TALK_KIND_LABELS,
   type AnnouncementEntry,
+  type AnnouncementSeries,
   type BusinessEntry,
   type HymnChoice,
   type HymnSlot,
@@ -682,6 +685,8 @@ export function Conducting() {
       content: editing ? (
         <AnnouncementEditor
           all={sunday.entries}
+          series={sunday.series}
+          dateKey={dateKey}
           entries={current.announcements}
           onChange={(next) => change({ announcements: next })}
           onOrder={(next) => change({ announcementOrder: next })}
@@ -1482,25 +1487,39 @@ function TopicInput({ topic, onSave }: { topic: string; onSave: (next: string) =
  * einer Liste.
  *
  * Die wiederkehrenden stehen zum Lesen da: Ihr Wortlaut gehört der Serie und
- * wird unter «Bekanntmachungen» geändert. **Verschieben** lassen sie sich
+ * wird unter «Bekanntmachungen» geändert. **Umsortieren** lassen sie sich
  * hier trotzdem, mitten unter die erfassten – der Platz in der Liste gehört
  * dem Sonntag. Festgehalten wird dabei nicht die Liste, sondern ihre
  * Reihenfolge: ein Band aus Schlüsseln (siehe `announcementKey`).
+ *
+ * Und sie lassen sich **auf später verschieben**: Wer am Samstagabend das
+ * Blatt durchgeht und merkt, dass der Tempeltag diesmal nicht hineingehört,
+ * schiebt ihn auf den nächsten Termin oder ein Datum nach Wahl – ohne den
+ * Bereich zu wechseln und ohne die Serie anzutasten (siehe
+ * `PostponeSeriesDialog`).
  */
 function AnnouncementEditor({
   all,
+  series,
+  dateKey,
   entries,
   onChange,
   onOrder,
 }: {
   /** Erfasste und errechnete Einträge in der Folge, in der sie vorgelesen werden */
   all: AnnouncementEntry[]
+  /** Alle Serien – für das Verschieben einer wiederkehrenden */
+  series: AnnouncementSeries[]
+  dateKey: string
   /** Nur die erfassten – sie allein werden in den Sonntag geschrieben */
   entries: AnnouncementEntry[]
   onChange: (next: AnnouncementEntry[]) => void
   onOrder: (next: string[]) => void
 }) {
   const toast = useToast()
+  const [postpone, setPostpone] = useState<{ series: AnnouncementSeries; label: string } | null>(
+    null,
+  )
 
   const reorder = useReorder(all, announcementKey, (next) => onOrder(next.map(announcementKey)))
 
@@ -1517,6 +1536,9 @@ function AnnouncementEditor({
       {all.map((entry, index) => {
         const key = announcementKey(entry)
         const { dragProps, dragging, dropTarget } = reorder.row(key)
+        const source = isSeriesEntry(entry)
+          ? series.find((item) => item.id === entry.seriesId)
+          : undefined
         const controls = (
           <ReorderControls
             label={`Bekanntmachung ${index + 1}`}
@@ -1550,6 +1572,17 @@ function AnnouncementEditor({
                     {entry.details}
                   </p>
                 )}
+                {source && (
+                  <button
+                    type="button"
+                    className="btn-ghost btn-sm mt-1 -ml-2"
+                    onClick={() => setPostpone({ series: source, label: entry.text })}
+                    title="Auf den nächsten Termin oder ein späteres Datum – an diesem Sonntag fällt sie aus"
+                  >
+                    <CalendarClock className="size-3.5" aria-hidden />
+                    Verschieben
+                  </button>
+                )}
               </div>
             ) : (
               <div className="min-w-0 flex-1">
@@ -1579,6 +1612,15 @@ function AnnouncementEditor({
         <Plus className="size-3.5" aria-hidden />
         Bekanntmachung
       </button>
+
+      {postpone && (
+        <PostponeSeriesDialog
+          series={postpone.series}
+          dateKey={dateKey}
+          label={postpone.label}
+          onClose={() => setPostpone(null)}
+        />
+      )}
     </div>
   )
 }

@@ -1277,6 +1277,10 @@ den Bekanntmachungen zählen die wiederkehrenden mit: Ihr Wortlaut gehört der
 Serie und wird unter «Bekanntmachungen» geändert, ihre Stelle im Ablauf gehört
 dem Sonntag und lässt sich hier legen (siehe
 [«Bekanntmachungen: die Reihenfolge»](#bekanntmachungen-die-reihenfolge)).
+Jede wiederkehrende trägt dort ausserdem den Knopf **Verschieben**: Soll sie an
+diesem Sonntag nicht angesagt werden, rückt sie damit auf den nächsten Termin
+oder auf ein späteres Datum (siehe
+[«Wiederkehrende Bekanntmachungen»](#wiederkehrende-bekanntmachungen)).
 
 Ohne **Bearbeiten** steht da nur der Ablauf – so, wie er in der Versammlung
 gebraucht wird: keine erklärenden Sätze, keine Verweise in andere Bereiche und
@@ -1741,6 +1745,32 @@ fragt:
 
 Vergangene Sonntage werden in den ersten beiden Fällen nie angetastet: Was
 einmal von der Kanzel gesagt wurde, lässt sich nicht nachträglich streichen.
+
+**Auf später verschieben.** «Heute nicht – erst wieder am …»: Der Knopf
+**Verschieben** steht an jeder wiederkehrenden Bekanntmachung unter **Leitung →
+Bearbeiten** und, als Kalender-Symbol, auch hier. Er bietet drei Ziele:
+
+| Wahl                           | Was geschieht                                                           |
+| ------------------------------ | ----------------------------------------------------------------------- |
+| **Nächster Termin**            | Nur dieser Sonntag fällt aus, am nächsten Termin ist sie wieder da      |
+| **Übernächster Termin**        | Dieser und der nächste Termin fallen aus                                |
+| **Erst wieder ab einem Datum** | Sie ruht bis zum gewählten Tag und kommt am ersten Termin danach wieder |
+
+Bei jeder Wahl steht vorher da, an welchem Sonntag sie wieder kommt und wie
+oft sie bis dahin ausfällt. Ausserhalb ihres Rhythmus erscheint eine Serie
+nie: Wer eine Bekanntmachung für den 1. Sonntag auf den 10. Januar schiebt,
+hört sie am 1. Sonntag im Februar wieder. Danach läuft sie weiter wie zuvor –
+Wortlaut, Rhythmus und Ende bleiben unberührt; festgehalten wird bloss ein
+Zeitraum, in dem sie ruht. Das ist etwas anderes als das Umsortieren mit den
+Pfeilen, das nur die Stelle im Ablauf dieses einen Sonntags ändert.
+
+Gleich danach nimmt **Rückgängig** in der Meldung das Verschieben zurück.
+Später steht die Verschiebung im Fenster der Serie unter **Verschoben** und
+lässt sich dort **aufheben** (wirksam mit **Speichern**): Hat sie noch nicht
+begonnen, fällt sie ganz weg; läuft sie schon, ist die Bekanntmachung ab dem
+gewählten Sonntag wieder da, und vergangene Sonntage bleiben, wie sie waren. In
+der Übersicht der Serien steht an einem solchen Sonntag «verschoben, wieder am
+…».
 
 **Nur für diesen Sonntag anpassen** (das Sternchen) macht aus der Serie an
 diesem einen Sonntag einen gewöhnlichen Eintrag: frei änderbar, während die

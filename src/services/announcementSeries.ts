@@ -2,8 +2,8 @@ import { collection, deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from '
 import { db, COLLECTIONS } from '@/lib/firebase'
 import { forgetDoc } from '@/lib/collectionStore'
 import { commit, type SaveOutcome } from '@/lib/sync'
-import { endedBefore, withoutSunday } from '@/lib/series'
-import type { AnnouncementSeries, SeriesRhythm, SeriesSource } from '@/lib/types'
+import { endedBefore, postponed, withoutSunday } from '@/lib/series'
+import type { AnnouncementSeries, SeriesPause, SeriesRhythm, SeriesSource } from '@/lib/types'
 
 /*
  * Wiederkehrende Bekanntmachungen.
@@ -25,6 +25,12 @@ export interface SeriesInput {
   startDate: string
   endDate: string | null
   source: SeriesSource
+  /**
+   * Nur gesetzt, wenn im Formular eine Verschiebung aufgehoben wurde. Sonst
+   * bleibt stehen, was gespeichert ist – auch eine Verschiebung, die jemand
+   * unter «Leitung» vorgenommen hat, während das Formular offen war.
+   */
+  pauses?: SeriesPause[]
 }
 
 export function createSeries(input: SeriesInput, authorId: string | null): Promise<SaveOutcome> {
@@ -37,6 +43,7 @@ export function createSeries(input: SeriesInput, authorId: string | null): Promi
       startDate: input.startDate,
       endDate: input.endDate,
       skipDates: [],
+      pauses: [],
       source: input.source,
       createdById: authorId,
       createdAt: serverTimestamp(),
@@ -55,6 +62,7 @@ export function updateSeries(id: string, input: SeriesInput): Promise<SaveOutcom
       startDate: input.startDate,
       endDate: input.endDate,
       source: input.source,
+      ...(input.pauses ? { pauses: input.pauses } : {}),
       updatedAt: serverTimestamp(),
     }),
   )
@@ -72,6 +80,33 @@ export function skipSunday(series: AnnouncementSeries, dateKey: string): Promise
   return commit(
     updateDoc(doc(db, COLLECTIONS.announcementSeries, series.id), {
       ...withoutSunday(series, dateKey),
+      updatedAt: serverTimestamp(),
+    }),
+  )
+}
+
+/**
+ * Auf einen späteren Termin verschieben: Ab diesem Sonntag ruht die Serie,
+ * am Termin `until` ist sie wieder da.
+ */
+export function postponeSeries(
+  series: AnnouncementSeries,
+  dateKey: string,
+  until: string,
+): Promise<SaveOutcome> {
+  return commit(
+    updateDoc(doc(db, COLLECTIONS.announcementSeries, series.id), {
+      ...postponed(series, dateKey, until),
+      updatedAt: serverTimestamp(),
+    }),
+  )
+}
+
+/** «Rückgängig» nach dem Verschieben: die Verschiebungen von vorher zurück. */
+export function restorePauses(series: AnnouncementSeries): Promise<SaveOutcome> {
+  return commit(
+    updateDoc(doc(db, COLLECTIONS.announcementSeries, series.id), {
+      pauses: series.pauses ?? [],
       updatedAt: serverTimestamp(),
     }),
   )
