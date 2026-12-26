@@ -17,6 +17,7 @@
     "deploy:rules": "npx --yes firebase-tools@15 deploy --only firestore:rules,firestore:indexes"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "date-fns": "^4.4.0",
     "firebase": "^12.17.0",
     "lucide-react": "^1.28.0",

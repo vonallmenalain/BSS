@@ -131,6 +131,9 @@ const ImpulsRedaktion = lazy(() =>
   import('@/pages/ImpulsRedaktion').then((m) => ({ default: m.ImpulsRedaktion })),
 )
 
+/* Der KI Assistent – samt seinen Werkzeugen erst, wenn ihn jemand öffnet. */
+const Ki = lazy(() => import('@/pages/Ki').then((m) => ({ default: m.Ki })))
+
 /* Abendmahlsversammlung – der Rahmen hält den gewählten Sonntag,
    die Unterseiten werden bei Bedarf nachgeladen. */
 const SacramentLayout = lazy(() =>
@@ -528,6 +531,14 @@ export default function App() {
                     <Route path="sitzungen" element={<Meetings />} />
                     <Route path="sitzungen/:meetingId" element={<MeetingDetail />} />
                     <Route path="pendenzen" element={<Pendenzen />} />
+                    <Route
+                      path="ki"
+                      element={
+                        <Suspense fallback={<LoadingScreen />}>
+                          <Ki />
+                        </Suspense>
+                      }
+                    />
                     <Route
                       path="notizen"
                       element={
