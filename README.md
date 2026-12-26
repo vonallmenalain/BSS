@@ -22,6 +22,10 @@ Abendmahlsversammlung, Berufungsverwaltung und Mitgliederdaten.
 | **Berufungen**            | Wer welche Aufgabe hat, gruppiert nach Organisation – und wer keine hat; Stand aus dem LCR          |
 | **Mitglieder**            | Stammdaten, Notizen, Suche – gefiltert nach Status, Geschlecht, Organisation (PV, JD/AP, JAE, AE) und Alter, sortiert wonach man will |
 
+**Oben rechts neben dem Profilbild steht der [KI Assistent](#ki-assistent).**
+Er beantwortet Fragen zu allem, was in der App steht, und trägt auf Wunsch
+gleich ein. Kein Gespräch wird gespeichert.
+
 **Auf jeder Seite oben rechts «Ansicht».** Was die Darstellung betrifft –
 welcher Ausschnitt, welche Filter, welche Reihenfolge –, steht dort und
 nirgends sonst. Über der Liste bleibt so Platz für die Liste. Am Telefon zieht
@@ -204,6 +208,25 @@ Dasselbe Dienstkonto braucht der Versand der
 Putzplan-Erinnerung (`netlify/functions/putzplan-erinnerung.mts`) und der
 Kalender des Putzplans (`netlify/functions/putzplan-ics.mts`); ohne es bleiben
 die ersten beiden still, und der Kalender antwortet mit einer Fehlermeldung.
+Auch der [KI Assistent](#ki-assistent) braucht es, um seinen Verbrauch zu
+zählen.
+
+### Schlüssel für den KI Assistenten
+
+1. Auf <https://platform.claude.com> im Arbeitsbereich **BSS** unter **API
+   keys** einen Schlüssel erstellen.
+2. In Netlify unter **Site configuration → Environment variables** eine
+   Variable `KI_ANTHROPIC_KEY` anlegen, als geheim markieren und den Schlüssel
+   als Wert einsetzen.
+3. Neu ausrollen.
+
+Der Name ist nicht `ANTHROPIC_API_KEY`, weil Netlify diesen von sich aus
+belegt – die Fragen liefen dann über Netlify statt über den eigenen
+Arbeitsbereich. Der Schlüssel ist ein echtes Geheimnis wie das Dienstkonto.
+
+`KI_LIMIT_USD` legt fest, bei welchem Betrag der Assistent für den Rest des
+Monats Pause macht; ohne Angabe sind es 50 Dollar. Das Limit im Arbeitsbereich
+bleibt davon unberührt und gilt zusätzlich.
 
 ---
 
@@ -2781,6 +2804,61 @@ Speichern erneuert, beantwortete die Frage «seit wann?» nicht mehr.
 
 ---
 
+## KI Assistent
+
+Das Zeichen oben rechts neben dem Profilbild öffnet ihn; er steht jedem Konto
+mit Vollzugriff offen. Die Seite besteht aus dem Verlauf und einem Feld:
+schreiben, Dateien anhängen (Bild, PDF, Word, Text), diktieren – und dem
+Schalter **Direkt ausführen**.
+
+- **Aus** (Vorgabe): Was er ändern möchte, steht als Vorschlag unter der
+  Antwort und geschieht erst beim **Bestätigen**.
+- **Ein**: Er führt es sofort aus. Jede Karte hat ein **Rückgängig**.
+
+Er kann nachsehen (Mitglieder, Berufungen, Sitzungen, Traktanden, Pendenzen,
+Sonntage, Ansprachen, Notizen, Aktivitäten, Putzplan, Lieder) und eintragen:
+Traktanden und Pendenzen, Notizen, Ansprachen, Gebete, Lieder,
+Bekanntmachungen und Aktivitäten. **Löschen kann er nichts**, und Mitglieder,
+Berufungen und Einstellungen ändert er nicht. Er arbeitet im Browser mit den
+Rechten des angemeldeten Kontos und über dieselben Dienste wie die App selbst;
+was er einträgt, steht also ganz normal im [Zugriffsprotokoll](#zugriffe).
+
+### Was gespeichert wird: nichts vom Gespräch
+
+In den Fragen stehen Namen von Mitgliedern. Deshalb:
+
+- **Das Gespräch liegt nur im Arbeitsspeicher des Browsers.** Neu laden,
+  abmelden oder «Neues Gespräch», und es ist weg. Weder Firestore noch der
+  Browser-Speicher noch ein Protokoll bekommen etwas davon zu sehen. Das Gerät
+  merkt sich einzig die Stellung des Schalters.
+- **Die Netlify-Function `ki.mts` reicht nur durch.** Sie hält den Schlüssel,
+  prüft das Konto und vergisst jede Runde wieder. Im Fehlerfall protokolliert
+  sie Status und Art des Fehlers, nie einen Text.
+- **Festgehalten wird eine Zahl:** was der Monat gekostet hat
+  (`aiUsage/2026-12`). Daraus entsteht «Diesen Monat 3 % verbraucht». Kein
+  Browser kann dieses Dokument lesen oder ändern.
+- **Der Anbieter** (Anthropic) verarbeitet die Fragen und löscht sie nach
+  seinen Bedingungen in der Regel innert dreissig Tagen; trainiert wird damit
+  nicht. Das Modell ist bewusst eines, das keine längere Aufbewahrung verlangt
+  – siehe `src/lib/kiCosts.ts`, bevor dort eines ausgetauscht wird.
+- **Das Diktat** läuft über die Spracherkennung des Browsers. Der Ton geht
+  dabei an dessen Hersteller (Google, Apple), nicht an die App und nicht an
+  Anthropic. Wer das nicht möchte, tippt.
+
+### Wie es technisch läuft
+
+Die Werkzeuge laufen im Browser, nicht auf dem Server: Das Modell bittet um
+eines, `services/kiSession.ts` führt es aus und schickt das Ergebnis mit der
+nächsten Runde zurück (`lib/kiLoop.ts`). Eine Function lebt bei Netlify
+höchstens 60 Sekunden; dauert eine Antwort länger, wird sie abgeschnitten und
+nahtlos fortgesetzt.
+
+Lokal ausprobieren lässt er sich ohne Schlüssel nicht, wohl aber ohne echte
+Daten: mit den [Emulatoren](#lokale-entwicklung-mit-emulatoren),
+`npx netlify dev` und `KI_ANTHROPIC_KEY` in der `.env`.
+
+---
+
 ## Admin-Importe
 
 Fünf Importe haben den Bestand beim Umstieg ein einziges Mal gefüllt und
@@ -3917,6 +3995,7 @@ src/
 │   │                    Sitzungsmodus, Erfassen, Verschieben, Herkunft,
 │   │                    Monatspendenzen
 │   ├── ap/              Aktivitäten AP: Zeile, Formular, Termine erzeugen
+│   ├── ki/              KI Assistent: Eingabefeld, Antwort, Vorschläge
 │   ├── sacrament/       Abendmahlsversammlung: Rahmen mit Sonntagswahl, Lied- und Personenfelder
 │   ├── ui/              Bausteine: Modal, Badges, Avatare, Auswahlfelder,
 │   │                    «@»-Feld und «@»-Text
@@ -3935,8 +4014,8 @@ src/
 └── services/            Schreibzugriffe und Fachlogik pro Sammlung
 
 netlify/functions/       Das Serverseitige: der abonnierbare Kalender, die
-                         Ortsangabe fürs Zugriffsprotokoll und der Versand
-                         der Benachrichtigungen
+                         Ortsangabe fürs Zugriffsprotokoll, der Versand der
+                         Benachrichtigungen und der Draht des KI Assistenten
 tests/                   Tests der Zugriffsregeln und der Import-Parser (laufen in der CI)
 .github/workflows/       Prüfen und Ausrollen der Firestore-Regeln
 firestore.rules          Zugriffsregeln (die eigentliche Absicherung)

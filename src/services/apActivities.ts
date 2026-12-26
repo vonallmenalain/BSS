@@ -1,5 +1,4 @@
 import {
-  addDoc,
   collection,
   deleteDoc,
   doc,
@@ -76,14 +75,26 @@ export async function saveApActivity(
   }
 
   if (id) return commit(updateDoc(doc(db, COLLECTIONS.apActivities, id), data))
+  return (await createApActivity(input, userId)).outcome
+}
 
-  return commit(
-    addDoc(collection(db, COLLECTIONS.apActivities), {
-      ...data,
+/** Anlegen und sagen, unter welcher Kennung – für den, der es wieder zurücknehmen können will. */
+export async function createApActivity(
+  input: ApActivityInput,
+  userId?: string | null,
+): Promise<{ id: string; outcome: SaveOutcome }> {
+  const ref = doc(collection(db, COLLECTIONS.apActivities))
+  const outcome = await commit(
+    setDoc(ref, {
+      ...input,
+      endDate: input.endDate || null,
       createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
       createdById: userId ?? null,
+      updatedById: userId ?? null,
     }),
   )
+  return { id: ref.id, outcome }
 }
 
 export async function deleteApActivity(id: string): Promise<SaveOutcome> {

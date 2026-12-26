@@ -1,7 +1,7 @@
-import { useCallback, useMemo } from 'react'
+import { useMemo } from 'react'
 import { useAnnouncementSeries, useCleaningWeeks } from '@/hooks/useFirestore'
 import { announcementsFor, seriesAppliesTo, type SeriesTextResolver } from '@/lib/series'
-import { cleaningAround, fillCleaningText } from '@/lib/cleaningPlan'
+import { cleaningTextResolver } from '@/lib/cleaningPlan'
 import type { AnnouncementEntry, AnnouncementSeries, CleaningWeek } from '@/lib/types'
 
 /**
@@ -44,32 +44,7 @@ export function useSundayAnnouncements(
   const { data: series } = useAnnouncementSeries()
   const { data: weeks } = useCleaningWeeks()
 
-  const resolve = useCallback<SeriesTextResolver>(
-    (entry, key) => {
-      const details = entry.details ?? ''
-      if (entry.source !== 'cleaning') return { text: entry.text, details }
-
-      /*
-       * Der Sonntag liegt zwischen zwei Putzwochen: Die eine ist am Vortag
-       * zu Ende gegangen, die andere beginnt am Montag. Fehlt eine davon –
-       * am Anfang des Plans, am Ende, oder weil der Plan eine Lücke hat –,
-       * bleibt die Bekanntmachung weg. Ein Dank an niemanden wäre schlimmer
-       * als gar keiner.
-       */
-      const { previous, next } = cleaningAround(weeks, key)
-      const facts = {
-        previousGroup: previous?.group ?? '',
-        previousTeam: previous?.team ?? '',
-        nextGroup: next?.group ?? '',
-        nextTeam: next?.team ?? '',
-      }
-
-      const text = fillCleaningText(entry.text, facts)
-      if (text === null) return null
-      return { text, details: fillCleaningText(details, facts) ?? '' }
-    },
-    [weeks],
-  )
+  const resolve = useMemo(() => cleaningTextResolver(weeks), [weeks])
 
   const entries = useMemo(
     () => announcementsFor(dateKey, stored, series, resolve, order),

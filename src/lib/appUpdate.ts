@@ -1,5 +1,6 @@
 import { registerSW } from 'virtual:pwa-register'
 import { APP_VERSION, isAppVersion } from '@/lib/appVersion'
+import { kiInUse } from '@/lib/kiState'
 
 /**
  * Hält die App von selbst auf der neuesten Fassung – ohne Hinweis und ohne
@@ -27,8 +28,8 @@ import { APP_VERSION, isAppVersion } from '@/lib/appVersion'
  * Neu geladen wird in einem Moment, in dem es niemand merkt und nichts
  * verloren geht: gleich beim Start, wenn die App nach einer Weile wieder in
  * den Vordergrund kommt, oder beim Wechsel in einen anderen Bereich – und
- * nie, solange ein Dialog offen ist oder jemand in einem Feld schreibt
- * (`busy`). Dann wartet die neue Fassung auf den nächsten solchen Moment.
+ * nie, solange ein Dialog offen ist, jemand in einem Feld schreibt oder mit
+ * dem KI Assistenten spricht (`busy`). Dann wartet die neue Fassung auf den nächsten solchen Moment.
  */
 
 /** Wie oft im Vordergrund nachgefragt wird. */
@@ -52,8 +53,13 @@ let pending: string | null = null
 let lastCheck = 0
 let hiddenSince: number | null = null
 
-/** Neu laden würde jetzt etwas wegnehmen: ein offener Dialog oder ein Feld, in dem jemand schreibt. */
+/**
+ * Neu laden würde jetzt etwas wegnehmen: ein offener Dialog, ein Feld, in dem
+ * jemand schreibt, oder ein Gespräch mit dem KI Assistenten – das liegt nur im
+ * Arbeitsspeicher und wäre danach weg.
+ */
 function busy(): boolean {
+  if (kiInUse()) return true
   if (document.querySelector('[aria-modal="true"], dialog[open]')) return true
   const active = document.activeElement
   if (!(active instanceof HTMLElement)) return false

@@ -44,6 +44,7 @@ import {
   itemsForWeek,
   visibleImpulseItems,
 } from '@/lib/impulse'
+import { KiIcon } from '@/components/ki/KiIcon'
 import { UserAvatar } from '@/components/ui/Avatar'
 import {
   ASSISTANT_AREA_LABELS,
@@ -461,7 +462,23 @@ export function Layout() {
                 <span className="sr-only sm:hidden">Vorschau verlassen</span>
               </button>
             ) : (
-              <UserMenu />
+              <>
+                {/* Ohne Eintrag im Menü: Der KI Assistent ist kein Bereich, sondern
+                    steht neben allem anderen bereit – wie das eigene Konto. */}
+                {isApproved && (
+                  <NavLink
+                    to="/ki"
+                    className={({ isActive }) =>
+                      cn('btn-ghost p-2', isActive && 'text-brand-700 dark:text-brand-300')
+                    }
+                    aria-label="KI Assistent"
+                    title="KI Assistent"
+                  >
+                    <KiIcon className="size-5" />
+                  </NavLink>
+                )}
+                <UserMenu />
+              </>
             )}
           </div>
         </header>

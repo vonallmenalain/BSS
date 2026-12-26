@@ -6,6 +6,7 @@ import {
   responsibleEntry,
   sortedGroups,
 } from './cleaningGroups.ts'
+import type { SeriesTextResolver } from './series.ts'
 import { sundayProgram, type StoredSunday } from './sunday.ts'
 import type { CleaningGroup, CleaningWeek } from './types.ts'
 
@@ -151,6 +152,33 @@ export function fillCleaningText(text: string, facts: CleaningFacts): string | n
   })
 
   return missing ? null : filled
+}
+
+/**
+ * Der Wortlaut einer Serie an einem Sonntag – der des Putzplans ausgefüllt,
+ * jeder andere, wie er dasteht.
+ *
+ * Der Sonntag liegt zwischen zwei Putzwochen: Die eine ist am Vortag zu Ende
+ * gegangen, die andere beginnt am Montag. Fehlt eine davon – am Anfang des
+ * Plans, am Ende, oder weil der Plan eine Lücke hat –, bleibt die
+ * Bekanntmachung weg. Ein Dank an niemanden wäre schlimmer als gar keiner.
+ */
+export function cleaningTextResolver(weeks: CleaningWeek[]): SeriesTextResolver {
+  return (series, dateKey) => {
+    const details = series.details ?? ''
+    if (series.source !== 'cleaning') return { text: series.text, details }
+
+    const { previous, next } = cleaningAround(weeks, dateKey)
+    const facts = {
+      previousGroup: previous?.group ?? '',
+      previousTeam: previous?.team ?? '',
+      nextGroup: next?.group ?? '',
+      nextTeam: next?.team ?? '',
+    }
+    const text = fillCleaningText(series.text, facts)
+    if (text === null) return null
+    return { text, details: fillCleaningText(details, facts) ?? '' }
+  }
 }
 
 /* ------------------------------------------------------------------ */

@@ -6,12 +6,13 @@
   NODE_VERSION = "22"
   NPM_FLAGS = "--no-audit --no-fund"
 
-# Serverseitiges gibt es an drei Stellen: den Kalender-Feed
+# Serverseitiges gibt es an vier Stellen: den Kalender-Feed
 # (`netlify/functions/ap-ics.mts`) – er teilt sich den ICS-Bau mit der App,
 # esbuild löst den Import aus `src/lib` beim Bündeln auf –, die Auskunft
-# über den Ort eines Zugriffs (`whereami.mts`) für das Zugriffsprotokoll
-# und den Versand der Benachrichtigungen (`benachrichtigungen.mts`), der
-# alle 15 Minuten nachschaut, ob für jemanden etwas ansteht.
+# über den Ort eines Zugriffs (`whereami.mts`) für das Zugriffsprotokoll,
+# den Versand der Benachrichtigungen (`benachrichtigungen.mts`), der alle
+# 15 Minuten nachschaut, ob für jemanden etwas ansteht, und den Draht des
+# KI Assistenten zum Anbieter (`ki.mts`).
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
@@ -34,6 +35,13 @@
   to = "/.netlify/functions/whereami"
   status = 200
 
+# Der KI Assistent. Die Function hält den Schlüssel und reicht das Gespräch
+# weiter, ohne etwas davon zu behalten.
+[[redirects]]
+  from = "/api/ki"
+  to = "/.netlify/functions/ki"
+  status = 200
+
 # SPA-Fallback: alle Routen an index.html, damit React Router die URL übernimmt.
 [[redirects]]
   from = "/*"
@@ -46,7 +54,9 @@
     X-Frame-Options = "DENY"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(), interest-cohort=()"
+    # Das Mikrofon braucht nur das Diktat beim KI Assistenten; gefragt wird erst
+    # beim Antippen.
+    Permissions-Policy = "camera=(), microphone=(self), geolocation=(), interest-cohort=()"
     Strict-Transport-Security = "max-age=31536000; includeSubDomains"
     # Die App enthält Personendaten – Suchmaschinen und Archive fernhalten.
     #

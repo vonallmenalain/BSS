@@ -30,6 +30,7 @@ import { auth, db, COLLECTIONS, isFirebaseConfigured } from '@/lib/firebase'
 import { getInitials } from '@/lib/utils'
 import { commit } from '@/lib/sync'
 import { clearSyncWatermarks, stopCollectionStores } from '@/lib/collectionStore'
+import { resetKi } from '@/lib/kiState'
 import { accessOf, isLegacyPendingAccount, NEW_ACCOUNT_ACCESS } from '@/lib/access'
 import { BISHOPRIC_ROLES, type AppUser, type AssistantArea, type Role } from '@/lib/types'
 
@@ -222,6 +223,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       (user) => {
         setFirebaseUser(user)
         if (!user) {
+          // Auch wenn die Anmeldung anderswo endete: Das Gespräch mit dem KI
+          // Assistenten gehört der Person, die es geführt hat.
+          resetKi()
           setProfile(null)
           setLoading(false)
         }
